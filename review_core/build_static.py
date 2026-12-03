@@ -146,8 +146,8 @@ def logged_ids(data, root):
     return sorted(out)
 
 
-def render(data, reviewer, config, index=None, title=None, ledger_url="", root=None, reviewer_name=""):
-    """The page as one html string (see the module docstring). `reviewer` is the initials the log records carry; `reviewer_name` is the full name, for text the page writes for a person (gogpt's copy for Chrome names who applies the edits). `index` defaults to pack_index. With `root` (the researcher repo, which the dir labels are relative to), the page also gets `logged`, the ids logged_ids finds."""
+def render(data, reviewer, config, index=None, title=None, ledger_url="", root=None, reviewer_name="", sandbox=False):
+    """The page as one html string (see the module docstring). `reviewer` is the initials the log records carry; `reviewer_name` is the full name, for text the page writes for a person (gogpt's copy for Chrome names who applies the edits). `index` defaults to pack_index. With `root` (the researcher repo, which the dir labels are relative to), the page also gets `logged`, the ids logged_ids finds. `sandbox` marks a testing page (True, or the hover text of its TESTING VERSION bar as a string): the bar says nothing is recorded, there is no "push to log" button, every call made there carries `sandbox` (import_log refuses it), and the caller passes no ledger_url."""
     html = (CORE_WEB / "index.html").read_text(encoding="utf-8")
     css = "\n".join(_core(n).rstrip() for n in ("style.css", "leaflet.css")) + "\n" + _read(web_file(config, "ext.css")).rstrip()
     if "</style" in css.lower():
@@ -165,7 +165,7 @@ def render(data, reviewer, config, index=None, title=None, ledger_url="", root=N
         raise SystemExit(f"index.html still references local files the page cannot load: {left}")
     cfg = json.dumps({"reviewer": reviewer or "", "reviewer_name": reviewer_name or "", "built": data.get("built", ""), "ledger_url": ledger_url or "",
                       "logged": logged_ids(data, root) if root else [],
-                      "tracker": config.page_block()}, ensure_ascii=False).replace("</", "<\\/")
+                      "tracker": config.page_block(), **({"sandbox": True} if sandbox else {}), **({"sandbox_message": sandbox} if isinstance(sandbox, str) else {})}, ensure_ascii=False).replace("</", "<\\/")
     gb = geo_bytes(data, config)
     if gb > MAX_GEO_BYTES:
         raise SystemExit(f"the route geometry in this page is {gb / 1048576:.1f} MB, over the {MAX_GEO_BYTES // 1048576} MB limit: "
