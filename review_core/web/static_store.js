@@ -481,6 +481,7 @@
     var ts = now();
     recs.forEach(function (r) {
       r.ts = ts; r.id = uuid();
+      if (CFG.sandbox) r.sandbox = true;   // a testing page's call: import_log refuses it, so it can never reach a decision log
       if (H.stamp) H.stamp(r);
       G.seen[r.id] = 1;
       G.shown[r.key] = Math.max(G.shown[r.key] || 0, ms(ts));

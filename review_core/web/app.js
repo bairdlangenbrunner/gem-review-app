@@ -1392,6 +1392,7 @@
   }
   // "how to": a plain-language page on what the app shows and what each call does. T.info (HTML, or a function returning it) replaces the generic text.
   function savedWhere() {
+    if (STATIC && (window.REVIEW_STATIC || {}).sandbox) return " on this testing page only. They are never added to any batch's log, so try anything";
     return STATIC ? (Store.status && Store.status().state === "synced" ?
       " on this page, where the sender reads it back. <b>push to log</b> in the top bar asks for your new calls to be added to the batch's log" :
       " kept in this browser. Click <b>download decisions</b> in the top bar when you are done (or any time) and send the file back; the calls are then added to the batch's log") :
@@ -1779,7 +1780,8 @@
           toast("saved " + r.count + " call" + (r.count === 1 ? "" : "s") + " to " + r.name);
         }, function (e) { toast(e && e.message ? e.message : "download failed"); });
       };
-      if (synced && Store.requestPush && !$("ledger-btn")) {
+      var SANDBOX = !!(window.REVIEW_STATIC || {}).sandbox;   // a testing page: calls stay on this page and never reach a decision log
+      if (synced && Store.requestPush && !SANDBOX && !$("ledger-btn")) {
         var pb = document.createElement("button");
         pb.id = "ledger-btn"; pb.type = "button"; pb.className = "ghost"; pb.textContent = "push to log";
         pb.dataset.tip = "ask Claude to add your calls that are not in the log yet; calls already logged or already pushed are left out. When a Claude session is watching this page it is woken at once (a comment sent to Claude) and asks whether to push the accepts to the tracker; otherwise it finds the request on its next check. Nothing is written to the tracker without a yes";
@@ -1795,6 +1797,16 @@
       }
       var st = Store.status ? Store.status() : {state: "local"};
       if (st.state === "error") { STICKY = st.message; banner(); }
+      else if (SANDBOX && !$("sandbox-bar")) {
+        // a testing page: the title loses its " - testing version" tail (the browser tab keeps it) and a thin bar under the header says so
+        var h1 = document.querySelector(".top h1"), cut = h1 ? h1.textContent.indexOf(" - testing version") : -1;
+        if (cut > 0) h1.textContent = h1.textContent.slice(0, cut);
+        var bar = document.createElement("div"), msg = (window.REVIEW_STATIC || {}).sandbox_message ||
+          "Click anything you'd like; any buttons clicked here will not impact the GOGPT decision log or other functional review apps used by researchers. Reach out to Baird if you have any questions on this project.";
+        bar.id = "sandbox-bar"; bar.className = "sandbox-bar";
+        bar.innerHTML = '<span>TESTING VERSION</span> <span class="sandbox-q" tabindex="0" role="img" aria-label="about this testing page"' + tipAttrs(msg) + '>?</span>';
+        var top = document.querySelector(".top"); top.parentNode.insertBefore(bar, top.nextSibling);
+      }
       else if (!synced && Store.storageOk && !Store.storageOk()) { STICKY = "this browser is not keeping the log between visits (private window or storage blocked): download your decisions before closing the tab"; banner(); }
     }
     var dirs = D.dirs || [], scope = D.scope || {};

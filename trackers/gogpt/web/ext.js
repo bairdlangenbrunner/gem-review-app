@@ -114,10 +114,9 @@
       var all = countries(), sel = FS().country || [];
       return sel.length ? all.filter(function (k) { return sel.indexOf(k) >= 0; }) : all;
     }
-    // the states offered, alphabetically: only once a country is picked (or the page covers just one), and only for countries that have states (the United States, say)
+    // the states offered, alphabetically: those of every country in view that has states (the United States, say), so a page with the United States and Germany offers the US states with both countries ticked (Baird 2026-12-02)
     function stateChoices() {
       var cs = countriesInView(), out = [];
-      if (!FS().country.length && cs.length > 1) return out;
       cs.forEach(function (k) { out = out.concat(realStates(k)); });
       return out.sort(function (a, b) { return a.localeCompare(b); });
     }
@@ -255,7 +254,7 @@
         newBox(NEW_OTHER, "new plants and new units this page proposes adding with a status outside in development, such as operating or retired. Off by default", "") + "</div></details>";
       Array.prototype.forEach.call(box.querySelectorAll("input[data-partial]"), function (i) { i.indeterminate = true; });
     }
-    // header: the ticked countries as boxes, alphabetical, then the ticked states whenever the state menu shows, then the plant count.
+    // header: the ticked countries as boxes, alphabetical (a country's hover lists the states shown), then the plant count.
     // A country or state the filter leaves out is not shown at all, and the boxes do nothing on a click: the filter dropdowns are the one place to tick and untick (Baird 2026-10-26)
     function renderScope() {
       var el = $("scope");
@@ -269,9 +268,13 @@
       }).length;
       function box(name, tip, shown) { return '<span class="cbox"' + tipAttrs(tip) + ">" + esc(shown || name) + "</span>"; }
       function sorted(xs) { return xs.slice().sort(function (a, b) { return a.localeCompare(b); }); }
+      // the states are not boxes of their own (Baird 2026-12-02): a country's box lists the states shown when hovered
       var states = stateChoices().filter(function (st) { return !fs.state.length || fs.state.indexOf(st) >= 0; });
-      el.innerHTML = sorted(inView).map(function (k) { return box(k, "country filter: " + k); }).join("") +
-        sorted(states).map(function (st) { return box(st, "state filter: " + st, abbr(st)); }).join("") +
+      function countryTip(k) {
+        var mine = sorted(states.filter(function (st) { return realStates(k).indexOf(st) >= 0; }));
+        return "country filter: " + k + (mine.length ? "\nstates shown: " + mine.join(", ") : "");
+      }
+      el.innerHTML = sorted(inView).map(function (k) { return box(k, countryTip(k)); }).join("") +
         '<span class="nplants">' + plural(n, "plant") + "</span>";
       el.onclick = null;
     }
