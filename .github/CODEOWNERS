@@ -1,0 +1,6 @@
+# Everything needs Baird's review, since review_core/ and the build code reach every tracker page.
+* @bairdlangenbrunner
+# The LNG carriers extension and its tests have no code owner, so Rob can change them without a review.
+/trackers/lng/
+/tests/test_tracker_lng.py
+/tests/js/lng.test.js
