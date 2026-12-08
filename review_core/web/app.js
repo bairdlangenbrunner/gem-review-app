@@ -585,7 +585,15 @@
     if (!/^https?:\/\//i.test(u)) return esc(u);
     return '<a href="' + esc(u) + '" target="_blank" rel="noopener">' + esc(shortUrl(u)) + "</a>";
   }
-  function tag(t) { return t ? '<span class="tag tag-' + t + '">' + t + "</span>" : ""; }
+  var TAG_TIP = {
+    fill: "the cell is blank now: this puts a value (or links) in it",
+    add: "new links go in beside the ones already there, which stay",
+    replace: "the links already there are swapped out: struck-through ones are removed, highlighted ones go in",
+    change: "the value already there is overwritten",
+    clear: "the value already there is removed",
+    drop: "the links already there are removed"
+  };
+  function tag(t) { return t ? '<span class="tag tag-' + t + '"' + (TAG_TIP[t] ? tipAttrs(TAG_TIP[t]) : "") + ">" + t + "</span>" : ""; }
   // a small button that copies `text` (a proposed value or link) to the clipboard; onCardClick handles it
   function copyBtn(text) {
     if (blankv(text)) return "";

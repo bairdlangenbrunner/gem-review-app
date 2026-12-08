@@ -157,8 +157,11 @@
       var propH, t = "";
       if (!prop.length) propH = curr.length ? "<ul>" + curr.map(function (u) { return '<li class="kept">' + A.shortLink(u) + "</li>"; }).join("") + "</ul>" : '<span class="muted">no link proposed</span>';
       else {
-        t = !curr.length ? "fill" : added.length ? "add" : "";
-        propH = "<ul>" + curr.map(function (u) { return '<li class="kept">' + A.shortLink(u) + "</li>"; }).join("") +
+        var fl = l.flags || [], urls = prop.map(function (r) { return r.url; });
+        var replace = l.prev_state === "fix" && fl.indexOf("append_ref") < 0 && fl.indexOf("preserve_ref") < 0;
+        var gone = replace ? curr.filter(function (u) { return urls.indexOf(u) < 0; }) : [];
+        t = !curr.length ? "fill" : gone.length ? "replace" : added.length ? "add" : "";
+        propH = "<ul>" + curr.map(function (u) { return gone.indexOf(u) < 0 ? '<li class="kept">' + A.shortLink(u) + "</li>" : '<li class="dropped">' + A.shortLink(u) + "</li>"; }).join("") +
           added.map(function (r) { return '<li><span class="newref c-' + A.tierOf(l) + '">' + A.shortLink(r.url) + "</span>" + A.copyBtn(r.url) + " " + verdictChip(r) + "</li>"; }).join("") + "</ul>";
       }
       return row(col, nowH, propH, t);
