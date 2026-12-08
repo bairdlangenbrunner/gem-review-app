@@ -306,7 +306,6 @@ a.only:hover { color: var(--accent); border-bottom-style: solid; }
 .icall { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
 .icall input[type="text"], .icall input[type="url"] { flex: 1 1 14em; min-width: 10em; }
 .icall .faint { flex-basis: 100%; }
-.pmnote { flex: 1 1 16em; min-width: 12em; font-size: 13px; }
 .dstat.err, .err { color: var(--t-low-ink); }
 dialog[data-kind="summary"] { max-width: 760px; max-height: 88vh; overflow: auto; }
 dialog[data-kind="info"] { max-width: 640px; max-height: 88vh; overflow: auto; line-height: 1.45; }
@@ -575,11 +574,11 @@ table.pair tr.ref td:nth-child(2) a { color: var(--muted); }
   --c-fill: #3b4a24; --c-fill-ink: #d6e8b8; --c-change: #5a4a16; --c-change-ink: #f6e3a0;
 }
 
-/* tip popover for every hover text ([data-tip], incl. adopted titles): 16px (1rem, the web body-text default)
-   in the theme's panel colors, like dialogs. Popups (dialogs, toast, tip) all sit at 16px. */
-.tip { position: fixed; z-index: 30; max-width: min(34em, calc(100vw - 16px)); padding: 10px 14px; border-radius: 8px;
-       background: var(--panel); color: var(--ink); border: 1px solid var(--line); font-size: 16px; line-height: 1.5; white-space: pre-line;
-       box-shadow: 0 6px 20px rgba(0, 0, 0, .28); pointer-events: auto;
+/* tip popover for every hover text ([data-tip], incl. adopted titles): 14px, the size of the filter bar and most controls, so the
+   explanation reads at the size of what it explains (Baird 2026-12-08); in the theme's panel colors, like dialogs. Dialogs and the toast stay at 16px. */
+.tip { position: fixed; z-index: 30; max-width: min(34em, calc(100vw - 16px)); padding: 8px 12px; border-radius: 8px;
+       background: var(--panel); color: var(--ink); border: 1px solid var(--line); font-size: 14px; line-height: 1.5; white-space: pre-line;
+       box-shadow: 0 6px 20px rgba(0, 0, 0, .28); pointer-events: none;   /* the pointer passes through: the tip goes when its control is left */
        display: flex; flex-direction: column; max-height: min(60vh, 28em); }
 .tip[hidden] { display: none; }   /* display:flex above would otherwise override [hidden] */
 .tip-head { flex: none; }

@@ -281,6 +281,13 @@ test("the plant card header gives unit count, current status and capacity, and h
   });
 });
 
+test("the ask-the-PM flag is gone from a card (taken off the page 2026-12-08)", function () {
+  var P = page(dataset());
+  return P.booted.then(function () {
+    assert.doesNotMatch(showCard(P, "L1"), /pmbox|data-pm|ask the PM/);
+  });
+});
+
 test("the page opens on the plants in development plus the new ones: an operating plant and its other cards wait behind the other statuses", function () {
   var P = page(dataset());
   return P.booted.then(function () {
@@ -363,6 +370,89 @@ test("a plant with no suggested changes: one flat card with a checked / hold for
     l.decision = "hold"; A.renderQueue();
     assert.match(P.$("pipes").innerHTML, /held for later/);
     assert.match(showCard(P, "L9"), /held for later by BL/);
+  });
+});
+
+test("the country menu carries a grid of state buttons with a select all / deselect all button", function () {
+  var d = dataset();
+  d.scope.states = ["Maryland", "Illinois"];
+  d.plants.push({pid: "new:byron-wayne", plant_pid: "", card_kind: "watch", name: "Byron to Wayne", dir: "a", country: "United States", state: "Illinois", units: [], lines: [],
+                 items: [item("new:byron-wayne", "il:plant:monitor-9", {monitor_kind: "new_to_tracker", status: "announced", capacity_mw: "550"})]});
+  var P = page(d);
+  return P.booted.then(function () {
+    var A = P.app.api, box = P.$("f-country");
+    function press(sel) {
+      var el = {classList: {contains: function () { return false; }}, getAttribute: function (a) { return a === "data-st" ? sel : null; }};
+      var btn = sel === "all" ? {classList: {contains: function (c) { return c === "stoggle"; }}, getAttribute: function () { return null; }} : el;
+      box.onclick({target: {closest: function () { return btn; }, classList: {contains: function () { return false; }}}, stopPropagation: function () {}});
+    }
+    var html = box.innerHTML;
+    assert.match(html, /class="ctoggle stoggle">deselect all</);                       // every state starts lit
+    assert.match(html, /class="sbtn on" data-st="Illinois"[^>]*>IL</);
+    assert.match(html, /class="sbtn on" data-st="Maryland"[^>]*>MD</);
+    press("Illinois");                                                                // untick Illinois: only Maryland stays
+    assert.deepEqual(plain(A.FS.state), ["Maryland"]);
+    html = box.innerHTML;
+    assert.match(html, /class="sbtn" data-st="Illinois"/);
+    assert.match(html, /class="sbtn on" data-st="Maryland"/);
+    assert.match(html, /class="ctoggle stoggle">select all</);
+    press("all");                                                                     // select all: no filter again
+    assert.deepEqual(plain(A.FS.state), []);
+    press("all");                                                                     // deselect all
+    assert.match(box.innerHTML, /class="sbtn" data-st="Maryland"/);
+    press("Illinois"); press("Maryland");                                             // both back on is the same as no filter
+    assert.deepEqual(plain(A.FS.state), []);
+  });
+});
+
+test("a plant in development not updated this cycle sits on to check with its suggestions and a plant checked line", function () {
+  var d = dataset(), L1 = d.plants[0];
+  L1.units = [{gem_unit_id: "G1", unit_name: "F701", status: "construction", irp_box: "no", last_updated: "2025-01-01"}];
+  L1.to_check = true;
+  var cl = checkedLine("L1"); cl.severity = "major";
+  L1.lines.push(cl);
+  var P = page(d);
+  return P.booted.then(function () {
+    var A = P.app.api;
+    A.S.hideDone = false; A.renderQueue();
+    assert.match(P.$("qtabs").innerHTML, />to check <span class="n">1<\/span>/);
+    A.selectPipe(A.cards().findIndex(function (p) { return p.pid === "L1"; }));   // opening it switches the tab
+    assert.match(P.$("qtabs").innerHTML, /data-qtab="check" aria-selected="true"/);
+    var html = showCard(P, "L1");
+    assert.match(P.$("pipes").innerHTML, /Brandywine power facility[\s\S]*?<span class="n todo">to check<\/span>/);
+    assert.match(html, /data-tab="major"/);                                       // a tabbed card: the suggestions stay on it
+    assert.match(html, /Plant checked this cycle/);
+    assert.match(html, /chip oo[^>]*>not updated this cycle/);
+    assert.match(html, /<b>in development, not updated this cycle<\/b>/);
+    assert.doesNotMatch(html, /<b>no suggested changes<\/b>/);
+    var l = A.LINES.filter(function (x) { return x.kind === "checked"; })[0];
+    l.reviewed = true; l.decision = "accept"; l.decided_by = "BL"; l.decided_at = "2026-12-08T10:00:00-05:00";
+    A.renderQueue();
+    assert.match(P.$("pipes").innerHTML, /Brandywine power facility[\s\S]*?<span class="n">checked<\/span>/);
+  });
+});
+
+test("the plant type menu splits data centers and backup power from the other power plants", function () {
+  var d = dataset();
+  d.plants[2].lines[0].proposed_values = {"Backup Power": "yes"};        // Severn barge station: a backup fleet
+  var P = page(d);
+  return P.booted.then(function () {
+    var A = P.app.api;
+    A.FS.status = []; A.FS.decision = ""; A.refilter(true);
+    var html = P.$("f-dc").innerHTML;
+    assert.match(html, />plant type</);
+    assert.match(html, /value="dc" checked> data centers and backup power \(1 card\)/);
+    assert.match(html, /value="other" checked> other power plants \(3 cards\)/);
+    var shown = function () { return A.S.visible.map(function (i) { return A.cards()[i].pid; }); };
+    A.FS.dc = "dc"; A.refilter(true);
+    assert.equal(shown().join(","), "new:severn-barge-station");
+    assert.match(P.$("active-filters").innerHTML, /plant type: data centers and backup power/);
+    assert.match(P.$("f-dc").innerHTML, /value="dc" checked>[\s\S]*value="other">/);
+    A.FS.dc = "other"; A.refilter(true);
+    assert.equal(shown().indexOf("new:severn-barge-station"), -1);
+    assert.ok(shown().indexOf("L1") >= 0);
+    A.FS.dc = "1"; A.refilter(true);                                       // an address from before the menu (dc=1) meant data centers only
+    assert.equal(shown().join(","), "new:severn-barge-station");
   });
 });
 

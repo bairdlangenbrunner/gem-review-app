@@ -1794,7 +1794,6 @@
         pb.id = "ledger-btn"; pb.type = "button"; pb.className = "ghost"; pb.textContent = "push to log";
         pb.dataset.tip = "ask Claude to add your calls that are not in the log yet; calls already logged or already pushed are left out. When a Claude session is watching this page it is woken at once (a comment sent to Claude) and asks whether to push the accepts to the tracker; otherwise it finds the request on its next check. Nothing is written to the tracker without a yes";
         var ledgerUrl = (window.REVIEW_STATIC || {}).ledger_url;
-        if (ledgerUrl) { pb.dataset.tipHref = ledgerUrl; pb.dataset.tipHrefLabel = "open the log ↗"; }
         pb.onclick = function () {
           Promise.resolve(Store.requestPush(pb)).then(function (r) {
             toast("push to log requested: " + r.count + " new call" + (r.count === 1 ? "" : "s") + " not yet in the log" +
@@ -1802,6 +1801,12 @@
           }, function (e) { toast(e && e.message ? e.message : "the request did not go through"); });
         };
         ex.parentNode.insertBefore(pb, ex.nextSibling);
+        // the log's link sits beside the button: a tip closes when the pointer leaves its control, so a link inside one could not be reached
+        if (ledgerUrl) {
+          var la = document.createElement("a");
+          la.id = "ledger-link"; la.href = ledgerUrl; la.target = "_blank"; la.rel = "noopener"; la.textContent = "open the log ↗";
+          pb.parentNode.insertBefore(la, pb.nextSibling);
+        }
       }
       var st = Store.status ? Store.status() : {state: "local"};
       if (st.state === "error") { STICKY = st.message; banner(); }
@@ -1886,13 +1891,13 @@
     if (keepLine >= 0 && $("line-" + keepLine)) setLine(keepLine, true);
   }
 
-  // ---- the tip popover (shows on hover and focus, stays while hovered, Esc dismisses) ----
+  // ---- the tip popover: shows after a pause on hover, or on keyboard focus; goes as soon as the pointer leaves its control, even onto the popover (Baird 2026-12-08); Esc dismisses ----
+  var TIP_DELAY = 800;      // ms the pointer rests on a control before its tip shows
   function initTips() {
-    var tip = document.createElement("div"), owner = null, hideT = 0, showT = 0;
+    var tip = document.createElement("div"), owner = null, showT = 0, pending = null;
     tip.id = "tip"; tip.className = "tip"; tip.setAttribute("role", "tooltip"); tip.hidden = true;
     document.body.appendChild(tip);
     function show(el) {
-      clearTimeout(hideT);
       owner = el; tip.innerHTML = '<div class="tip-head"></div>'; tip.firstChild.textContent = el.getAttribute("data-tip");
       var note = el.getAttribute("data-tip-note");
       if (note) { var n = document.createElement("div"); n.className = "tip-note"; n.textContent = "note: " + note; tip.appendChild(n); }
@@ -1904,19 +1909,15 @@
       var y = r.bottom + 6 + h > window.innerHeight - m ? r.top - 6 - h : r.bottom + 6;
       tip.style.left = x + "px"; tip.style.top = Math.max(m, y) + "px";
     }
-    function hide() { clearTimeout(showT); tip.hidden = true; owner = null; }
-    function later() { clearTimeout(hideT); hideT = setTimeout(hide, 150); }
+    function hide() { clearTimeout(showT); pending = null; tip.hidden = true; owner = null; }
+    // the popover takes no pointer events, so the pointer passes through it to whatever is under it and the tip goes the moment its control is left
     document.addEventListener("mouseover", function (e) {
       var el = e.target.closest && e.target.closest("[data-tip]");
       if (owner && !owner.isConnected) hide();
-      if (el) {
-        if (el === owner) { clearTimeout(hideT); return; }
-        clearTimeout(showT);
-        if (owner) show(el); else showT = setTimeout(function () { if (el.isConnected) show(el); }, 300);
-      } else {
-        clearTimeout(showT);
-        if (owner && !tip.contains(e.target)) later(); else if (tip.contains(e.target)) clearTimeout(hideT);
-      }
+      if (el && (el === owner || el === pending)) return;
+      if (owner) hide();
+      clearTimeout(showT); pending = el || null;
+      if (el) showT = setTimeout(function () { pending = null; if (el.isConnected) show(el); }, TIP_DELAY);
     });
     document.addEventListener("focusin", function (e) {
       var t = e.target.closest && e.target.closest("[data-tip]");
@@ -1925,9 +1926,9 @@
     document.addEventListener("focusout", function (e) { if (owner && owner.contains(e.target)) hide(); });
     document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !tip.hidden) { hide(); e.stopPropagation(); } }, true);
     document.documentElement.addEventListener("mouseleave", hide);
-    document.addEventListener("mousedown", function (e) { if (owner && !tip.contains(e.target) && !owner.contains(e.target)) hide(); });
+    document.addEventListener("mousedown", function (e) { clearTimeout(showT); pending = null; if (owner && !owner.contains(e.target)) hide(); });
     window.addEventListener("blur", hide);
-    document.addEventListener("scroll", function (e) { if (owner && !tip.contains(e.target)) hide(); }, true);
+    document.addEventListener("scroll", function () { if (owner || pending) { pending = null; hide(); } }, true);
   }
   // the tracker's slot HTML goes into the named slots; an element with data-after / data-before="<id>" moves next to that control (or its label)
   function fillSlots() {
