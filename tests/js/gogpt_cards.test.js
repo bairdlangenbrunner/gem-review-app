@@ -96,7 +96,8 @@ test("the queue lists the sections in order, with their card counts; a plant GEM
     A.selectPipe(find(A, "L1#add"));
     html = P.$("pipes").innerHTML;
     // the queue rows say what each card is, and the addition and watch rows name the plant id, not the card id
-    assert.match(html, /new rows to add<\/span> <span class="n">2<\/span>[\s\S]*Brandywine power facility[\s\S]*?1 new unit, 1 lead/);   // the new units at a tracked plant sit on the new tab too
+    assert.match(P.$("qsubs").innerHTML, /data-qsub="rows" aria-selected="true"[^>]*>new plants and units <span class="n">2<\/span>/);
+    assert.match(html, /Brandywine power facility[\s\S]*?1 new unit, 1 lead/);   // the new units at a tracked plant sit on the new tab too
     assert.match(P.$("qtabs").innerHTML, /data-qtab="new" aria-selected="true"/);
     assert.doesNotMatch(html, /L1#add/);
     A.selectPipe(find(A, "L1#watch"));
@@ -106,7 +107,7 @@ test("the queue lists the sections in order, with their card counts; a plant GEM
   });
 });
 
-test("the new tab lists the cards with a row to add first, then the ones with only leads or questions, each under its own header", function () {
+test("the new tab splits into two sub-tabs: the cards with a row to add, and the ones with only leads or questions", function () {
   var data = dataset();
   // an untracked candidate with only a watch item, placed ahead of the others in the dataset
   data.plants.splice(1, 0, {pid: "new:patapsco-peaker", plant_pid: "", card_kind: "addition", name: "Patapsco peaker", dir: "a", country: "United States", state: "Maryland", units: [],
@@ -119,10 +120,19 @@ test("the new tab lists the cards with a row to add first, then the ones with on
     A.FS.status = []; A.refilter(true);
     A.selectPipe(find(A, "new:severn-barge-station"));
     var html = P.$("pipes").innerHTML;
-    var secs = [], re = /<li class="qsec">.*?>([a-z ]+)<\/span> <span class="n">(\d+)<\/span><\/li>/g, m;
-    while ((m = re.exec(html))) secs.push(m[1] + " " + m[2]);
-    assert.deepEqual(secs, ["new rows to add 2", "leads and questions 1"]);
-    assert.match(html, /new rows to add[\s\S]*Brandywine[\s\S]*Severn barge station[\s\S]*leads and questions[\s\S]*Patapsco peaker/);
+    assert.equal(P.$("qsubs").hidden, false);
+    assert.match(P.$("qsubs").innerHTML, /data-qsub="rows" aria-selected="true"[^>]*>new plants and units <span class="n">2<\/span>/);
+    assert.match(P.$("qsubs").innerHTML, /data-qsub="leads" aria-selected="false"[^>]*>leads and questions <span class="n">1<\/span>/);
+    assert.doesNotMatch(html, /class="qsec"/);
+    assert.match(html, /Brandywine[\s\S]*Severn barge station/);
+    assert.doesNotMatch(html, /Patapsco peaker/);
+    A.selectPipe(find(A, "new:patapsco-peaker"));          // opening a lead card switches the sub-tab
+    html = P.$("pipes").innerHTML;
+    assert.match(P.$("qsubs").innerHTML, /data-qsub="leads" aria-selected="true"/);
+    assert.match(html, /Patapsco peaker/);
+    assert.doesNotMatch(html, /Severn barge station/);
+    A.selectPipe(find(A, "L1"));                           // off the new tab the sub-tabs go away
+    assert.equal(P.$("qsubs").hidden, true);
   });
 });
 

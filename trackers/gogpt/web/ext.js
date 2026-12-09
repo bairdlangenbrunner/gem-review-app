@@ -10,6 +10,8 @@
     var VIEW = "plants";       // the left pane: "plants" (the queue) or "checklist" (the QC/Country checklist groups)
     var QTAB = "suggestions";  // the queue tab: "suggestions" (tracked plants with something proposed: edits, items, watch), "check" (plants the batch proposed nothing for) or "new" (plants GEM does not track yet and new units at tracked plants)
     try { var qt = localStorage.getItem("review-qtab"); if (qt === "check" || qt === "new") QTAB = qt; } catch (e) { /* ignore */ }
+    var NEWSUB = "rows";       // the new tab's sub-tab: "rows" (cards with a new plant or unit row to add) or "leads" (cards with only leads or questions) (Baird 2026-12-09)
+    try { if (localStorage.getItem("review-newsub") === "leads") NEWSUB = "leads"; } catch (e) { /* ignore */ }
     var closeoutCopy = {};     // the close-out panel's copy buttons: units, draft
 
     var KIND_LABEL = {plant: "plant-wide", reverified: "re-verified", checked: "no suggested changes", monitor: "watch item", entity: "new owner or operator to create"};
@@ -379,16 +381,25 @@
       QTAB = t;
       try { localStorage.setItem("review-qtab", t); } catch (e) { /* ignore */ }
     }
+    // the new tab's two sub-tabs: cards with a row to add, and cards with only leads or questions
+    function newSubOf(p) { return p.lines.length ? "rows" : "leads"; }
+    function setNewSub(t) {
+      NEWSUB = t;
+      try { localStorage.setItem("review-newsub", t); } catch (e) { /* ignore */ }
+    }
+    // whether the left list shows a card: its tab is open and, on the new tab, its sub-tab too
+    function inQueue(p) { return qtabOf(p) === QTAB && (QTAB !== "new" || newSubOf(p) === NEWSUB); }
     // the tab buttons with how many cards each would list under the current filters, and how many of them are still open
     function renderQtabs() {
       var box = $("qtabs");
       if (!box) return;
-      var all = plants(), c = {suggestions: {n: 0, open: 0}, check: {n: 0, open: 0}, new: {n: 0, open: 0}};
+      var all = plants(), c = {suggestions: {n: 0, open: 0}, check: {n: 0, open: 0}, new: {n: 0, open: 0}}, sub = {rows: {n: 0, open: 0}, leads: {n: 0, open: 0}};
       S.visible.forEach(function (i) {
         var p = all[i], done = p.lines.length > 0 && !p.lines.some(A.isOpen), t = c[qtabOf(p)];
         if (S.hideDone && done && i !== S.pin) return;
         t.n++;
         if (!done) t.open++;
+        if (qtabOf(p) === "new") { var u = sub[newSubOf(p)]; u.n++; if (!done) u.open++; }
       });
       var tip = {suggestions: "plants GEM tracks with proposed edits, questions or owners to create, then the watch list",
                  new: "plants GEM does not track yet that the batch proposes adding, and new units proposed at plants GEM already tracks",
@@ -398,12 +409,31 @@
         return '<button type="button" role="tab" data-qtab="' + t[0] + '" aria-selected="' + (QTAB === t[0]) + '"' + tipAttrs(tip[t[0]] + ". " + k.open + " of the " + k.n + " listed still open") + ">" +
           t[1] + ' <span class="n">' + k.n + "</span></button>";
       }).join("");
+      var sbox = $("qsubs");
+      if (!sbox) return;
+      sbox.hidden = QTAB !== "new";
+      sbox.innerHTML = [["rows", "new plants and units", SECTION_TIP.newrows], ["leads", "leads and questions", SECTION_TIP.newleads]].map(function (t) {
+        var k = sub[t[0]];
+        return '<button type="button" role="tab" data-qsub="' + t[0] + '" aria-selected="' + (NEWSUB === t[0]) + '"' + tipAttrs(t[2] + ". " + k.open + " of the " + k.n + " listed still open") + ">" +
+          t[1] + ' <span class="n">' + k.n + "</span></button>";
+      }).join("");
     }
+    function firstInQueue() { return S.visible.filter(function (i) { return inQueue(plants()[i]); })[0]; }
     function onQtabClick(e) {
       var b = e.target.closest("button[data-qtab]");
       if (!b || b.getAttribute("data-qtab") === QTAB) return;
       setQtab(b.getAttribute("data-qtab"));
-      var first = S.visible.filter(function (i) { return qtabOf(plants()[i]) === QTAB; })[0];
+      // an empty sub-tab gives way to the other one when that has cards
+      if (QTAB === "new" && firstInQueue() == null) { setNewSub(NEWSUB === "rows" ? "leads" : "rows"); if (firstInQueue() == null) setNewSub("rows"); }
+      var first = firstInQueue();
+      if (first != null) A.selectPipe(first); else A.renderQueue();
+      $("pipes").scrollTop = 0;
+    }
+    function onQsubClick(e) {
+      var b = e.target.closest("button[data-qsub]");
+      if (!b || b.getAttribute("data-qsub") === NEWSUB) return;
+      setNewSub(b.getAttribute("data-qsub"));
+      var first = firstInQueue();
       if (first != null) A.selectPipe(first); else A.renderQueue();
       $("pipes").scrollTop = 0;
     }
@@ -1062,7 +1092,7 @@
         "<ul>" +
         "<li><b>Left list:</b> every plant in this scope, on three tabs. <b>Suggestions</b> holds the batch's changes to plants GEM tracks, in two sections. <b>Plants</b>: one card per tracked plant the batch proposes changes for, with its questions and owners to create. " +
         "<b>Watch list</b>: one card per tracked plant with something to keep an eye on. " +
-        "<b>To check</b> holds the plants the batch proposed nothing for. Each shows one line, <b>no suggested changes</b>: look the plant over, set its Last Updated and Research status in the database, then mark it <b>checked</b> (or <b>hold for later</b>). It also holds every plant in development with a unit not updated this cycle (Last Updated blank or before the cycle start), with its suggestions and a <b>plant checked this cycle</b> line to mark once they are decided. That is how the page can say every plant was looked at. A plant whose every unit already shows a Last Updated from this cycle loads grayed out as already checked in the database, so hide done drops it. <b>New</b> holds everything the batch proposes adding: one card per plant GEM does not track yet, and one \"new units at\" card per tracked plant with new unit rows, leads, or questions on whether something is new to the tracker (a possible duplicate, whether a unit exists, whether it passes the size threshold). It lists them in two sections split by a line: <b>new rows to add</b> first, the major decisions, where the batch wrote the row for a new plant or new units; then <b>leads and questions</b>, the cards with only leads, watch items or questions and no row yet. " +
+        "<b>To check</b> holds the plants the batch proposed nothing for. Each shows one line, <b>no suggested changes</b>: look the plant over, set its Last Updated and Research status in the database, then mark it <b>checked</b> (or <b>hold for later</b>). It also holds every plant in development with a unit not updated this cycle (Last Updated blank or before the cycle start), with its suggestions and a <b>plant checked this cycle</b> line to mark once they are decided. That is how the page can say every plant was looked at. A plant whose every unit already shows a Last Updated from this cycle loads grayed out as already checked in the database, so hide done drops it. <b>New</b> holds everything the batch proposes adding: one card per plant GEM does not track yet, and one \"new units at\" card per tracked plant with new unit rows, leads, or questions on whether something is new to the tracker (a possible duplicate, whether a unit exists, whether it passes the size threshold). It splits them into two sub-tabs: <b>new plants and units</b>, the major decisions, where the batch wrote the row for a new plant or new units; and <b>leads and questions</b>, the cards with only leads, watch items or questions and no row yet. " +
         "A plant can have a card in each section; the cards link to each other. Click a card to open it.</li>" +
         "<li><b>Card:</b> a plant's proposed changes, one per cell, grouped by unit. Each change shows the cell as it is <b>now</b> and the <b>proposed</b> value, " +
         "plus the source links that back it. A new link is <b>added next to</b> the links already in the Data Source cell. It never replaces one. " +
@@ -1176,7 +1206,7 @@
       routeEmpty: "all",         // every status (or country, state) ticked is written as "all" in the address, since the status default is not empty
 
       slots: {
-        "queue-pane": '<div id="qtabs" class="tabs qtabs" role="tablist" aria-label="queue"></div>',
+        "queue-pane": '<div id="qtabs" class="tabs qtabs" role="tablist" aria-label="queue"></div><div id="qsubs" class="tabs qtabs qsubs" role="tablist" aria-label="new" hidden></div>',
         "filters": '<span id="f-country" class="countries" role="group" aria-label="country" hidden></span><span id="f-state" class="countries" role="group" aria-label="state" hidden></span><span id="f-status" class="countries" role="group" aria-label="status" hidden></span>' +
           '<span id="f-dc" class="countries ptype" role="group" aria-label="plant type"></span>' +
           '<label data-after="f-kind" id="f-group-label"><span data-tip="the group of the GOGPT QC/Country checklist every change and item is sorted into; pick one to see everything in it, decided or not">checklist</span> <select id="f-group"></select></label>'
@@ -1378,13 +1408,19 @@
       // ---- the queue and the checklist pane ----
       renderQueue: function () { renderQtabs(); if (VIEW !== "checklist") return false; renderChecklist(); return true; },
       // the queue lists one tab at a time; opening a card from the other tab (a link, j / k never cross) switches to it
-      queueShows: function (p) { return qtabOf(p) === QTAB; },
-      beforeSelect: function (p) { if (!p || qtabOf(p) === QTAB) return false; setQtab(qtabOf(p)); return true; },
+      queueShows: inQueue,
+      beforeSelect: function (p) {
+        if (!p || inQueue(p)) return false;
+        setQtab(qtabOf(p));
+        if (QTAB === "new") setNewSub(newSubOf(p));
+        return true;
+      },
       hideItemsSwitch: false,
       hideDoneInFilters: true,
       // a header before the first card of each section, with how many of its cards the pane shows
       queueSection: function (p, prev, shown) {
         var k = sectionOf(p);
+        if (qtabOf(p) === "new") return "";      // the new tab's sub-tabs name its two sections
         if (prev && sectionOf(prev) === k) return "";
         var n = shown.filter(function (x) { return sectionOf(x) === k; }).length;
         return '<span' + tipAttrs(SECTION_TIP[k]) + ">" + esc(SECTION[k]) + '</span> <span class="n">' + n + "</span>";
@@ -1603,6 +1639,7 @@
         renderScope();
         setView("plants");        // no checklist tab on the left bar any more
         $("qtabs").addEventListener("click", onQtabClick);
+        if ($("qsubs")) $("qsubs").addEventListener("click", onQsubClick);
       },
       afterReload: function () { renderScope(); }
     };

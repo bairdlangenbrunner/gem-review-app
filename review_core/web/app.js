@@ -673,9 +673,15 @@
     var col = l.ref_col || "Data Source";
     var curr = asList(l.current_ref), prop = asList(l.proposed_refs);
     var added = prop.filter(function (u) { return curr.indexOf(u) < 0; });
+    // links the researcher found wrong (record field remove_refs): struck through in the proposed column, asking the person to take them out of the box
+    var gone = asList(l.remove_refs).filter(function (u) { return curr.indexOf(u) >= 0; });
     var nowH = curr.length ? "<ul>" + curr.map(function (u) { return "<li>" + shortLink(u) + "</li>"; }).join("") + "</ul>" : "";
     var propH, t;
-    if (!prop.length) { propH = '<span class="muted">no link proposed' + (l.kind === "delete" ? " (the value is cleared; the links stay)" : "") + "</span>"; t = ""; }
+    if (gone.length) {
+      t = added.length ? "replace" : "drop";
+      propH = "<ul>" + curr.map(function (u) { return '<li class="' + (gone.indexOf(u) < 0 ? "kept" : "dropped") + '">' + shortLink(u) + "</li>"; }).join("") +
+        added.map(function (u) { return '<li><span class="newref c-' + tierOf(l) + '">' + shortLink(u) + "</span>" + copyBtn(u) + " " + vmark(u, l) + "</li>"; }).join("") + "</ul>";
+    } else if (!prop.length) { propH = '<span class="muted">no link proposed' + (l.kind === "delete" ? " (the value is cleared; the links stay)" : "") + "</span>"; t = ""; }
     else {
       t = !curr.length ? "fill" : (added.length ? "add" : "");
       propH = "<ul>" + curr.map(function (u) { return '<li class="kept">' + shortLink(u) + "</li>"; }).join("") +

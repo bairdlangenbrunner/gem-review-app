@@ -101,7 +101,11 @@ table.pair.units tr.other td { color: var(--muted); opacity: .6; }
 .qtabs { margin: 0; padding: 6px 10px 0; flex: 0 0 auto; }
 .qtabs button { font-size: 14px; }
 .qtabs button .n { color: var(--muted); font-weight: 400; }
-/* a line between the sections of the left list (on the new tab: new rows to add above, leads and questions below) */
+/* the new tab's sub-tabs: new plants and units | leads and questions */
+.qsubs { padding-top: 4px; }
+.qsubs[hidden] { display: none; }
+.qsubs button { font-size: 13px; padding: 3px 9px; }
+/* a line between the sections of the left list (plants above, watch list below) */
 .pipes li.qsec:not(:first-child) { border-top: 2px solid var(--line); margin-top: 6px; }
 /* the card just above a section header drops its own bottom line, so the divider is the only line there */
 .pipes li:has(+ li.qsec) { border-bottom: none; }
