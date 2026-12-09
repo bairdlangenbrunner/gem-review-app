@@ -127,6 +127,8 @@ def bind(into, *, required, rules, add_args, dataset_for, next_step, fill_id=Non
                 where = f"{doc.get('reviewer') or '?'} record {i + 1}"
                 if not isinstance(r, dict) or not all(r.get(f) for f in required):
                     raise SystemExit(f"{where}: not a review record (needs {', '.join(required)})")
+                if r.get("sandbox"):
+                    raise SystemExit(f"{where}: this call was made on a testing page (sandbox); testing calls are never imported. Nothing was written")
                 if not r.get("id") and ns._fill_id:
                     r["id"] = ns._fill_id(r)
                 t = when(r.get("ts"))

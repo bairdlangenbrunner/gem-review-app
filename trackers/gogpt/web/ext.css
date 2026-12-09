@@ -1,4 +1,4 @@
-/* GOGPT page extension styles, loaded after review_core/web/style.css. Everything here is GOGPT only: the plants / checklist pane switch, checklist rows, the close-out panel, the ask-the-PM box, IRP, checklist-group and watch chips, and the nested unit rows of a new plant. */
+/* GOGPT page extension styles, loaded after review_core/web/style.css. Everything here is GOGPT only: the plants / checklist pane switch, checklist rows, the close-out panel, IRP, checklist-group and watch chips, and the nested unit rows of a new plant. */
 /* the pane switch above the queue: plants or checklist */
 .pane-mode { margin: 0; padding: 4px 10px 0; border-bottom: 1px solid var(--line); flex: 0 0 auto; }
 .pane-mode button { font-size: 14px; }
@@ -9,9 +9,6 @@
 .pipes li.grp .grow-row { white-space: nowrap; border: 1px solid var(--line); border-radius: 8px; padding: 0 6px; }
 .pipes li.grp .grow-row.done { color: var(--accept); border-color: transparent; }
 .pipes li.grp .grow-row .n { margin-left: 2px; }
-/* the ask-the-PM count on a plant or a group */
-.pipes .pm, .chip.pm { display: inline-block; font-size: 12px; line-height: 1.5; padding: 0 7px; border-radius: 9px; white-space: nowrap;
-  background: var(--hold); color: #fff; font-weight: 600; border: 0; vertical-align: middle; }
 /* table cells keep the line breaks of Status Detail and Notes text */
 table.pair td { white-space: pre-wrap; }
 /* close-out panel (checklist group 9): sums up the review for the end-of-state checklist rows */
@@ -31,13 +28,7 @@ table.pair td { white-space: pre-wrap; }
 /* a new plant: its unit rows nested under the plant row */
 .line .row1.newunit { margin-top: 12px; }
 .line .row1.newunit .col { font-size: 14px; }
-/* the ask-the-PM box on a line, an item and the plant header */
-.pmbox { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--muted); cursor: pointer; white-space: nowrap; margin-left: 6px; }
-.pmbox input { margin: 0; }
-.pmbox.on { color: var(--hold); font-weight: 600; }
 .line .controls .dnote { flex: 1 1 16em; min-width: 12em; font-size: 13px; }   /* optional note on any call, saved to the log with it */
-.card .ctx .pmplant { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.card .ctx .pmplant .pmnote { min-width: 18em; }
 /* watch items: a left bar tells the two kinds apart */
 .chip.watch { color: var(--accent); border-color: var(--accent); }
 .chip.irp { color: var(--accent); border-color: var(--accent); border-style: double; cursor: help; }
@@ -90,7 +81,7 @@ table.pair td { white-space: pre-wrap; }
 /* country, state and status read as one group: only the last visible one keeps the divider and its padding */
 #f-country:has(~ #f-state:not([hidden]), ~ #f-status:not([hidden])), #f-state:has(~ #f-status:not([hidden])) { border-right: 0; padding-right: 0; }
 #f-status .none, #f-status .schild.none { color: var(--muted); opacity: .55; }
-#f-status summary .n { font-size: 12px; color: var(--muted); }
+#f-status summary .n, #f-dc summary .n { font-size: 12px; color: var(--muted); }
 /* a plant with no suggested changes: the one "checked" line and its unit table */
 .line .checked-say { margin: 6px 0 8px; max-width: 70em; }
 /* the table never shrinks below 50em: narrower than that, its box scrolls sideways instead of the columns crushing into each other */
@@ -110,7 +101,20 @@ table.pair.units tr.other td { color: var(--muted); opacity: .6; }
 .qtabs { margin: 0; padding: 6px 10px 0; flex: 0 0 auto; }
 .qtabs button { font-size: 14px; }
 .qtabs button .n { color: var(--muted); font-weight: 400; }
-/* a line between the sections of the left list (on the new tab: new rows to add above, leads and questions below) */
+/* the new tab's sub-tabs: new plants and units | leads and questions */
+.qsubs { padding-top: 4px; }
+.qsubs[hidden] { display: none; }
+.qsubs button { font-size: 13px; padding: 3px 9px; }
+/* a line between the sections of the left list (plants above, watch list below) */
 .pipes li.qsec:not(:first-child) { border-top: 2px solid var(--line); margin-top: 6px; }
 /* the card just above a section header drops its own bottom line, so the divider is the only line there */
 .pipes li:has(+ li.qsec) { border-bottom: none; }
+
+/* the plant type menu sits after the search bar: no divider of its own */
+#f-dc.ptype { border-right: 0; padding-right: 0; }
+
+/* the state grid under the country menu: lit buttons are ticked states, grayed ones are not */
+.cmenu .sgrid-head { display: flex; justify-content: space-between; align-items: center; margin: 8px 0 4px; padding-top: 6px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+.cmenu .sgrid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; min-width: 15em; }
+.cmenu .sbtn { padding: 3px 0; font-size: 12px; border: 1px solid var(--line); border-radius: 4px; background: transparent; color: var(--muted); opacity: .55; cursor: pointer; }
+.cmenu .sbtn.on { opacity: 1; color: inherit; border-color: currentColor; font-weight: 600; }

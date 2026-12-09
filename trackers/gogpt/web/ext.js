@@ -1,4 +1,4 @@
-/* GOGPT extension for the shared review app (gem-review-app). Loads after review_core/web/app.js and registers everything GOGPT-only through ReviewApp.define: the checklist groups and the checklist pane, the where filter (country and state), the ask-the-PM flag, units on a plant, new rows, the IRP chip, watch items and the close-out panel. */
+/* GOGPT extension for the shared review app (gem-review-app). Loads after review_core/web/app.js and registers everything GOGPT-only through ReviewApp.define: the checklist groups and the checklist pane, the where filter (country and state), units on a plant, new rows, the IRP chip, watch items and the close-out panel. */
 (function () {
   "use strict";
   if (!window.ReviewApp || !window.ReviewApp.define) return;
@@ -10,6 +10,8 @@
     var VIEW = "plants";       // the left pane: "plants" (the queue) or "checklist" (the QC/Country checklist groups)
     var QTAB = "suggestions";  // the queue tab: "suggestions" (tracked plants with something proposed: edits, items, watch), "check" (plants the batch proposed nothing for) or "new" (plants GEM does not track yet and new units at tracked plants)
     try { var qt = localStorage.getItem("review-qtab"); if (qt === "check" || qt === "new") QTAB = qt; } catch (e) { /* ignore */ }
+    var NEWSUB = "rows";       // the new tab's sub-tab: "rows" (cards with a new plant or unit row to add) or "leads" (cards with only leads or questions) (Baird 2026-12-09)
+    try { if (localStorage.getItem("review-newsub") === "leads") NEWSUB = "leads"; } catch (e) { /* ignore */ }
     var closeoutCopy = {};     // the close-out panel's copy buttons: units, draft
 
     var KIND_LABEL = {plant: "plant-wide", reverified: "re-verified", checked: "no suggested changes", monitor: "watch item", entity: "new owner or operator to create"};
@@ -23,7 +25,7 @@
     // the three sections of the left list, in page order: what a card is decides where it sits (review_data.py card_kind)
     // the new tab splits its cards in two: the ones with a row to add (a new plant or new units) first, then the ones with only leads or questions
     var SECTION = {plant: "plants", addition: "proposed additions", watch: "watch list", newrows: "new rows to add", newleads: "leads and questions"};
-    var SECTION_TIP = {plant: "plants GEM tracks in this scope. On the suggestions tab: the ones with proposed cell edits, questions about existing data or owners to create. On the to check tab: the ones the batch proposed nothing for, which you mark checked once you have looked at them",
+    var SECTION_TIP = {plant: "plants GEM tracks in this scope. On the suggestions tab: the ones with proposed cell edits, questions about existing data or owners to create. On the to check tab: the ones the batch proposed nothing for, and the ones in development not updated this cycle (with their suggestions), which you mark checked once you have looked at them",
                        addition: "on the new tab: the plants GEM does not track yet, and the new units the batch proposes at tracked plants, with the leads that are not ready to add yet",
                        watch: "things to keep an eye on at plants GEM already tracks; nothing here changes a cell",
                        newrows: "the major decisions: plants GEM does not track yet and new units at tracked plants where the batch wrote the row to add. Accepting one adds it to the database",
@@ -114,10 +116,9 @@
       var all = countries(), sel = FS().country || [];
       return sel.length ? all.filter(function (k) { return sel.indexOf(k) >= 0; }) : all;
     }
-    // the states offered, alphabetically: only once a country is picked (or the page covers just one), and only for countries that have states (the United States, say)
+    // the states offered, alphabetically: those of every country in view that has states (the United States, say), so a page with the United States and Germany offers the US states with both countries ticked (Baird 2026-12-02)
     function stateChoices() {
       var cs = countriesInView(), out = [];
-      if (!FS().country.length && cs.length > 1) return out;
       cs.forEach(function (k) { out = out.concat(realStates(k)); });
       return out.sort(function (a, b) { return a.localeCompare(b); });
     }
@@ -141,12 +142,22 @@
     var ABBR = {"Alabama": "AL", "Alaska": "AK", "Arizona": "AZ", "Arkansas": "AR", "California": "CA", "Colorado": "CO", "Connecticut": "CT", "Delaware": "DE", "District of Columbia": "DC", "Florida": "FL", "Georgia": "GA", "Hawaii": "HI", "Idaho": "ID", "Illinois": "IL", "Indiana": "IN", "Iowa": "IA", "Kansas": "KS", "Kentucky": "KY", "Louisiana": "LA", "Maine": "ME", "Maryland": "MD", "Massachusetts": "MA", "Michigan": "MI", "Minnesota": "MN", "Mississippi": "MS", "Missouri": "MO", "Montana": "MT", "Nebraska": "NE", "Nevada": "NV", "New Hampshire": "NH", "New Jersey": "NJ", "New Mexico": "NM", "New York": "NY", "North Carolina": "NC", "North Dakota": "ND", "Ohio": "OH", "Oklahoma": "OK", "Oregon": "OR", "Pennsylvania": "PA", "Rhode Island": "RI", "South Carolina": "SC", "South Dakota": "SD", "Tennessee": "TN", "Texas": "TX", "Utah": "UT", "Vermont": "VT", "Virginia": "VA", "Washington": "WA", "West Virginia": "WV", "Wisconsin": "WI", "Wyoming": "WY", "Puerto Rico": "PR"};
     function abbr(st) { return ABBR[st] || st; }
     // one checkbox menu (the same as the pipelines reviewer's country menu): any ticked value matches, none ticked is no filter, each with its live count under the other filters
-    function checkMenu(id, label, values, field, counts, show) {
+    function checkMenu(id, label, values, field, counts, show, extra) {
       var box = $(id), fs = FS(), sel = fs[field] || [], n = sel.length, was = box.querySelector("details"), open = was && was.open;
       box.hidden = !values.length;
       if (box.hidden) return;
       box.innerHTML = '<details class="cdrop"' + (open ? " open" : "") + "><summary>" + label + '</summary><div class="cmenu"><button type="button" class="ctoggle">' + (!n || picked(sel).length === values.length ? "deselect all" : "select all") + "</button>" +
-        values.map(function (k) { return '<label class="check"><input type="checkbox" value="' + esc(k) + '"' + (!n || sel.indexOf(k) >= 0 ? " checked" : "") + "> " + esc(show ? show(k) : k) + " (" + counts[k] + ")</label>"; }).join("") + "</div></details>";
+        values.map(function (k) { return '<label class="check"><input type="checkbox" value="' + esc(k) + '"' + (!n || sel.indexOf(k) >= 0 ? " checked" : "") + "> " + esc(show ? show(k) : k) + " (" + counts[k] + ")</label>"; }).join("") + (extra || "") + "</div></details>";
+    }
+    // under the countries, a grid of one button per state (the states of the countries in view): ticked ones are lit, unticked ones grayed, and a select all / deselect all button on top does what the state menu's does (Baird 2026-12-08)
+    function stateGrid(sts, sc) {
+      if (!sts.length) return "";
+      var sel = FS().state || [], n = sel.length, allOn = !n || picked(sel).length === sts.length;
+      return '<div class="sgrid-head"><span>states</span><button type="button" class="ctoggle stoggle">' + (allOn ? "deselect all" : "select all") + "</button></div>" +
+        '<div class="sgrid">' + sts.map(function (st) {
+          var on = !n || sel.indexOf(st) >= 0;
+          return '<button type="button" class="sbtn' + (on ? " on" : "") + '" data-st="' + esc(st) + '" aria-pressed="' + on + '"' + tipAttrs(st + " (" + sc[st] + ")") + ">" + esc(abbr(st)) + "</button>";
+        }).join("") + "</div>";
     }
     // the country and state menus; the state menu shows once a country that has states is in view
     function renderCountries() {
@@ -159,9 +170,10 @@
           if (p.state in sc && A.match(o, p, fs, "state", q)) sc[p.state]++;
         });
       });
-      checkMenu("f-country", "country", all, "country", cc);
+      checkMenu("f-country", "country", all, "country", cc, null, stateGrid(sts, sc));
       checkMenu("f-state", "state", sts, "state", sc, function (st) { return abbr(st) === st ? st : abbr(st) + " - " + st; });
       renderStatus();
+      renderPlantType();
     }
     // ---- status: the plant's current status (its units' statuses), grouped into in development and the rest ----
     // statuses compare by letters only, so "pre-construction" and "Pre construction" match; an inferred status carries its age ("shelved - inferred 2 y"), which is dropped so every age is one choice
@@ -255,7 +267,7 @@
         newBox(NEW_OTHER, "new plants and new units this page proposes adding with a status outside in development, such as operating or retired. Off by default", "") + "</div></details>";
       Array.prototype.forEach.call(box.querySelectorAll("input[data-partial]"), function (i) { i.indeterminate = true; });
     }
-    // header: the ticked countries as boxes, alphabetical, then the ticked states whenever the state menu shows, then the plant count.
+    // header: the ticked countries as boxes, alphabetical (a country's hover lists the states shown), then the plant count.
     // A country or state the filter leaves out is not shown at all, and the boxes do nothing on a click: the filter dropdowns are the one place to tick and untick (Baird 2026-10-26)
     function renderScope() {
       var el = $("scope");
@@ -269,25 +281,28 @@
       }).length;
       function box(name, tip, shown) { return '<span class="cbox"' + tipAttrs(tip) + ">" + esc(shown || name) + "</span>"; }
       function sorted(xs) { return xs.slice().sort(function (a, b) { return a.localeCompare(b); }); }
+      // the states are not boxes of their own (Baird 2026-12-02): a country's box lists the states shown when hovered
       var states = stateChoices().filter(function (st) { return !fs.state.length || fs.state.indexOf(st) >= 0; });
-      el.innerHTML = sorted(inView).map(function (k) { return box(k, "country filter: " + k); }).join("") +
-        sorted(states).map(function (st) { return box(st, "state filter: " + st, abbr(st)); }).join("") +
+      function countryTip(k) {
+        var mine = sorted(states.filter(function (st) { return realStates(k).indexOf(st) >= 0; }));
+        return "country filter: " + k + (mine.length ? "\nstates shown: " + mine.join(", ") : "");
+      }
+      el.innerHTML = sorted(inView).map(function (k) { return box(k, countryTip(k)); }).join("") +
         '<span class="nplants">' + plural(n, "plant") + "</span>";
       el.onclick = null;
     }
 
     // ---- checklist groups ----
-    // per checklist group: everything in it (edits and items), how much is still open, how much is flagged for the PM
+    // per checklist group: everything in it (edits and items) and how much is still open
     function groupStats() {
       var out = {};
-      (D().groups || []).forEach(function (g) { out[String(g.id)] = {total: 0, open: 0, pm: 0, rows: {}}; });
+      (D().groups || []).forEach(function (g) { out[String(g.id)] = {total: 0, open: 0, rows: {}}; });
       A.LINES.concat(A.ITEMS).forEach(function (o) {
-        var gid = groupOf(o), s = out[gid] || (out[gid] = {total: 0, open: 0, pm: 0, rows: {}});
+        var gid = groupOf(o), s = out[gid] || (out[gid] = {total: 0, open: 0, rows: {}});
         if (!A.counted(o)) return;
         var open = A.isOpen(o);
         s.total++;
         if (open) s.open++;
-        if (o.pm_flag) s.pm++;
         (o.checks || []).forEach(function (n) { s.rows[n] = s.rows[n] || {total: 0, open: 0}; s.rows[n].total++; if (open) s.rows[n].open++; });
       });
       return out;
@@ -306,6 +321,40 @@
       }
       return !!dcSet[plantId(p) || p.pid];
     }
+    // plant type: data centers and backup power (a data center record, or Backup Power "yes" on a proposed row, a staged value or a unit in the export) apart from every other power plant (Baird 2026-12-08)
+    // fs.dc is "" (both kinds), "dc" (data centers and backup only) or "other"; "1" is an address from before the menu, when the box meant data centers only
+    var bkFor = null, bkSet = {};
+    function yes(v) { return String(v == null ? "" : v).trim().toLowerCase() === "yes"; }
+    function saysBackup(o) {
+      var pv = o.proposed_values || o.fields || {}, cur = o.current && typeof o.current === "object" ? o.current : {};
+      return yes(pv["Backup Power"]) || yes(cur["Backup Power"]) || (o.units || []).some(function (u) { return yes((u.fields || {})["Backup Power"]); });
+    }
+    function isBackupPlant(p) {
+      if (bkFor !== D()) {
+        bkFor = D(); bkSet = {};
+        plants().forEach(function (q) {
+          if (q.lines.concat(q.items).some(saysBackup) || (q.units || []).some(function (u) { return yes(u.backup); })) bkSet[plantId(q) || q.pid] = true;
+        });
+      }
+      return hasDataCenter(p) || !!bkSet[plantId(p) || p.pid];
+    }
+    function dcMode(v) { return v === "1" || v === true ? "dc" : v === "dc" || v === "other" ? v : ""; }
+    var DC_LABEL = {dc: "data centers and backup power", other: "other power plants"};
+    var DC_TIP = {dc: "plants tied to a gas-fired data center (QC/Country checklist row 39, US only), and plants or units marked Backup Power yes: the engine or turbine fleets kept for outages",
+                  other: "every other plant: ones that supply power to the grid or to an industrial site as their main job, not backup"};
+    function renderPlantType() {
+      var box = $("f-dc");
+      if (!box) return;
+      var fs = FS(), q = fs.q.trim().toLowerCase(), mode = dcMode(fs.dc), was = box.querySelector("details"), open = was && was.open, n = {dc: 0, other: 0};
+      plants().forEach(function (p) {
+        if (!p.lines.concat(p.items).some(function (o) { return A.match(o, p, fs, "dc", q); })) return;
+        n[isBackupPlant(p) ? "dc" : "other"]++;
+      });
+      box.innerHTML = '<details class="cdrop"' + (open ? " open" : "") + '><summary' + tipAttrs("show data centers and backup power, other power plants, or both") + '>plant type' + (mode ? ' <span class="n">1 of 2</span>' : "") + '</summary><div class="cmenu">' +
+        ["dc", "other"].map(function (k) {
+          return '<label class="check"' + tipAttrs(DC_TIP[k]) + '><input type="checkbox" value="' + k + '"' + (!mode || mode === k ? " checked" : "") + "> " + DC_LABEL[k] + " (" + plural(n[k], "card") + ")</label>";
+        }).join("") + "</div></details>";
+    }
     function captiveStats() {
       var s = {total: 0, open: 0};
       A.LINES.concat(A.ITEMS).forEach(function (o) {
@@ -314,9 +363,6 @@
         if (A.isOpen(o)) s.open++;
       });
       return s;
-    }
-    function pmCount() {
-      return A.LINES.concat(A.ITEMS).filter(function (o) { return o.pm_flag; }).length + plants().filter(function (p) { return p.pm_flag; }).length;
     }
     // ---- the queue tabs: suggestions | to check | new ----
     // the new tab holds every addition card, so it matches "new (in-dev)" and "new (other)" in the status menu: plants GEM does not track yet and new units proposed at a tracked plant (Baird 2026-10-29)
@@ -329,36 +375,65 @@
       var sorted = cards.filter(function (p) { return p.lines.length; }).concat(cards.filter(function (p) { return !p.lines.length; }));
       slots.forEach(function (i, n) { cs[i] = sorted[n]; });
     }
-    function qtabOf(p) { return byProposal(p) && !p.statewide ? "new" : noChanges(p) ? "check" : "suggestions"; }
+    // a plant in development not updated this cycle (`to_check`, set by the dataset builder) sits on to check with its suggestions (Baird 2026-12-08)
+    function qtabOf(p) { return byProposal(p) && !p.statewide ? "new" : noChanges(p) || p.to_check ? "check" : "suggestions"; }
     function setQtab(t) {
       QTAB = t;
       try { localStorage.setItem("review-qtab", t); } catch (e) { /* ignore */ }
     }
+    // the new tab's two sub-tabs: cards with a row to add, and cards with only leads or questions
+    function newSubOf(p) { return p.lines.length ? "rows" : "leads"; }
+    function setNewSub(t) {
+      NEWSUB = t;
+      try { localStorage.setItem("review-newsub", t); } catch (e) { /* ignore */ }
+    }
+    // whether the left list shows a card: its tab is open and, on the new tab, its sub-tab too
+    function inQueue(p) { return qtabOf(p) === QTAB && (QTAB !== "new" || newSubOf(p) === NEWSUB); }
     // the tab buttons with how many cards each would list under the current filters, and how many of them are still open
     function renderQtabs() {
       var box = $("qtabs");
       if (!box) return;
-      var all = plants(), c = {suggestions: {n: 0, open: 0}, check: {n: 0, open: 0}, new: {n: 0, open: 0}};
+      var all = plants(), c = {suggestions: {n: 0, open: 0}, check: {n: 0, open: 0}, new: {n: 0, open: 0}}, sub = {rows: {n: 0, open: 0}, leads: {n: 0, open: 0}};
       S.visible.forEach(function (i) {
         var p = all[i], done = p.lines.length > 0 && !p.lines.some(A.isOpen), t = c[qtabOf(p)];
         if (S.hideDone && done && i !== S.pin) return;
         t.n++;
         if (!done) t.open++;
+        if (qtabOf(p) === "new") { var u = sub[newSubOf(p)]; u.n++; if (!done) u.open++; }
       });
       var tip = {suggestions: "plants GEM tracks with proposed edits, questions or owners to create, then the watch list",
                  new: "plants GEM does not track yet that the batch proposes adding, and new units proposed at plants GEM already tracks",
-                 check: "plants the batch proposed nothing for: look each one over, set its Last Updated and Research status in the database, then mark it checked"};
+                 check: "plants the batch proposed nothing for, and plants in development not updated this cycle with their suggestions: look each one over, set its Last Updated and Research status in the database, then mark it checked"};
       box.innerHTML = [["suggestions", "suggestions"], ["check", "to check"], ["new", "new"]].map(function (t) {
         var k = c[t[0]];
         return '<button type="button" role="tab" data-qtab="' + t[0] + '" aria-selected="' + (QTAB === t[0]) + '"' + tipAttrs(tip[t[0]] + ". " + k.open + " of the " + k.n + " listed still open") + ">" +
           t[1] + ' <span class="n">' + k.n + "</span></button>";
       }).join("");
+      var sbox = $("qsubs");
+      if (!sbox) return;
+      sbox.hidden = QTAB !== "new";
+      sbox.innerHTML = [["rows", "new plants and units", SECTION_TIP.newrows], ["leads", "leads and questions", SECTION_TIP.newleads]].map(function (t) {
+        var k = sub[t[0]];
+        return '<button type="button" role="tab" data-qsub="' + t[0] + '" aria-selected="' + (NEWSUB === t[0]) + '"' + tipAttrs(t[2] + ". " + k.open + " of the " + k.n + " listed still open") + ">" +
+          t[1] + ' <span class="n">' + k.n + "</span></button>";
+      }).join("");
     }
+    function firstInQueue() { return S.visible.filter(function (i) { return inQueue(plants()[i]); })[0]; }
     function onQtabClick(e) {
       var b = e.target.closest("button[data-qtab]");
       if (!b || b.getAttribute("data-qtab") === QTAB) return;
       setQtab(b.getAttribute("data-qtab"));
-      var first = S.visible.filter(function (i) { return qtabOf(plants()[i]) === QTAB; })[0];
+      // an empty sub-tab gives way to the other one when that has cards
+      if (QTAB === "new" && firstInQueue() == null) { setNewSub(NEWSUB === "rows" ? "leads" : "rows"); if (firstInQueue() == null) setNewSub("rows"); }
+      var first = firstInQueue();
+      if (first != null) A.selectPipe(first); else A.renderQueue();
+      $("pipes").scrollTop = 0;
+    }
+    function onQsubClick(e) {
+      var b = e.target.closest("button[data-qsub]");
+      if (!b || b.getAttribute("data-qsub") === NEWSUB) return;
+      setNewSub(b.getAttribute("data-qsub"));
+      var first = firstInQueue();
       if (first != null) A.selectPipe(first); else A.renderQueue();
       $("pipes").scrollTop = 0;
     }
@@ -382,7 +457,7 @@
           (cs.open ? '<span class="n todo">' + cs.open + " open of " + cs.total + "</span>" : '<span class="n">' + cs.total + " &middot; done</span>") + "</div></li>");
       }
       (D().groups || []).forEach(function (g) {
-        var gid = String(g.id), s = gs[gid] || {total: 0, open: 0, pm: 0, rows: {}};
+        var gid = String(g.id), s = gs[gid] || {total: 0, open: 0, rows: {}};
         if (S.hideDone && s.total && !s.open && !g.panel && FS().group !== gid) return;
         var rows = (g.rows || []).filter(function (r) { return s.rows[r.row]; }).map(function (r) {
           var rs = s.rows[r.row];
@@ -393,7 +468,7 @@
           !s.total ? '<span class="n">nothing staged</span>' :
           s.open ? '<span class="n todo">' + s.open + " open of " + s.total + "</span>" : '<span class="n">' + s.total + " &middot; done</span>";
         h.push('<li data-g="' + esc(gid) + '" class="grp' + (FS().group === gid || (g.panel && closeout) ? " sel" : "") + (s.total && !s.open ? " done" : "") + '">' +
-          '<div class="pname">' + (s.total && !s.open ? "✓ " : "") + esc((g.id === "other" ? "" : g.id + ". ") + g.label) + (s.pm ? ' <span class="pm" data-tip="' + s.pm + " flagged for the PM in this group\">PM " + s.pm + "</span>" : "") + "</div>" +
+          '<div class="pname">' + (s.total && !s.open ? "✓ " : "") + esc((g.id === "other" ? "" : g.id + ". ") + g.label) + "</div>" +
           '<div class="pmeta"><span class="grow">' + esc(g.blurb || "") + '</span>' + badge + "</div>" +
           (rows.length ? '<div class="grows">' + rows.join(" ") + "</div>" : "") + "</li>");
       });
@@ -574,14 +649,6 @@
       return chip(k + " of " + n + " source" + (n === 1 ? "" : "s") + " verified", k === n ? "ready" : "single",
         (k === n ? "every source link" : k + " of the " + links) + " on this row loaded and states a value on the page. The marks in the table below show each link's checks");
     }
-    function pmChip(o) { return chip("PM", "pm", "flagged for the project manager" + (o.pm_note ? ": " + o.pm_note : "")); }
-    // the ask-the-PM box: a flag beside the decision, with a short note. Works on a line, an item or the whole plant.
-    function pmBox(o, attr, id) {
-      var dis = !A.Store.caps.decide, on = !!o.pm_flag;
-      return '<label class="pmbox' + (on ? " on" : "") + '"' + tipAttrs(dis ? A.NOT_YET : "flag this for the GOGPT project manager. The flag sits beside your decision: you can accept something and still ask about it. Flagged items are listed together in the evidence file") +
-        '><input type="checkbox" ' + attr + '="' + esc(id) + '"' + (on ? " checked" : "") + (dis ? " disabled" : "") + "> ask the PM</label>" +
-        (on ? '<input type="text" class="pmnote" ' + attr + '-note="' + esc(id) + '" placeholder="question for the PM" value="' + esc(o.pm_note || "") + '"' + (dis ? " disabled" : "") + ">" : "");
-    }
 
     // the plant's current unit statuses and capacity for the card header: "operating 2, retired 1" and "450 MW" (units with no capacity in the export are left out of the sum)
     function unitStatusText(p) {
@@ -616,13 +683,16 @@
     function preChecked(l) { return l.kind === "checked" && !!l.checked_in_db && !cur(l); }
     // a tracked plant counts as checked when every change on it has a call other than hold (a no-change plant: its line is marked checked, here or in the database)
     function plantChecked(p) { return p.lines.length > 0 && p.lines.every(function (l) { var d = cur(l); return preChecked(l) || (d && d !== "hold"); }); }
+    // the "checked" line on a to check card that also carries suggestions
+    function checkLineOf(p) { return p.lines.filter(function (l) { return l.kind === "checked"; })[0]; }
+    function withSuggestions(l) { var p = l.kind === "checked" && l._p != null ? plants()[l._p] : null; return !!(p && p.to_check && !noChanges(p)); }
     function trackedPlants() { return plants().filter(function (p) { return cardKind(p) === "plant" && !p.statewide && !untracked(p); }); }
     // the body of a "checked" line: what to do, then every unit of the plant with its research bookkeeping as the export shows it
     function checkedBody(l) {
       var p = plants()[l._p], units = p.units || [];
       var n = (p.items || []).length;
-      var h = '<p class="checked-say">The research batch proposed no change for this plant.' +
-        (n ? " It did leave " + (n === 1 ? "a note" : n + " notes") + " below, which may need a fix by hand." : "") +
+      var h = '<p class="checked-say">' + (withSuggestions(l) ? "This plant is in development and no unit was updated this cycle. Decide its suggestions." :
+        "The research batch proposed no change for this plant." + (n ? " It did leave " + (n === 1 ? "a note" : n + " notes") + " below, which may need a fix by hand." : "")) +
         " Look it over, set Last Updated and Research status in the database, then mark it checked here. Hold it for later if you want to come back to it.</p>";
       if (!units.length) return h + '<p class="muted">The export lists no unit for this plant.</p>';
       // the rows sit in status groups: the in-development statuses first (announced to shelved, in that order), then the rest alphabetically, each group in export order.
@@ -658,7 +728,7 @@
       return /^[A-Z]/.test(t) ? t + ": a question about this value" : t.replace(/_/g, " ");
     }
 
-    // ---- ask-the-PM flag records ----
+    // ---- old ask-the-PM flag records (the flag was taken off the page 2026-12-08; records already in a log are read and ignored) ----
     // an ask-the-PM flag: key "pm::<line or item key>", or "pm::<dir>::plant:<pid>" for a whole plant
     function applyFlagRecord(r) {
       var key = String(r.key || "").replace(/^pm::/, ""), o = A.LINE_BY_KEY[key] || A.ITEM_BY_KEY[key];
@@ -668,50 +738,6 @@
       o.pm_note = o.pm_flag ? (r.note || "") : "";
       o.pm_by = o.pm_flag ? r.reviewer : null;
     }
-    // Save an ask-the-PM flag (line, item or plant). The box re-renders when the store confirms.
-    function saveFlag(target, rec) {
-      var Store = A.Store;
-      var canFlag = Store.caps.flag !== undefined ? !!Store.caps.flag : typeof Store.flag === "function";
-      if (!Store.caps.decide || !canFlag || typeof Store.flag !== "function") return A.notYet();
-      var k = "pm:" + (rec.key || rec.pid);
-      if (S.saving[k]) return;
-      S.saving[k] = true;
-      Store.flag([rec]).then(function (saved) {
-        A.applySaved(saved);
-        if (target && target.key) S.stay[target.key] = true;
-        A.banner("");
-        var keepLine = S.line;
-        A.refilter(true);
-        if (keepLine >= 0 && $("line-" + keepLine)) A.setLine(keepLine, true);
-        A.toast(rec.on ? "flagged for the PM" : "flag removed");
-      }).catch(function (e) {
-        A.renderCard();
-        A.toast("not saved: " + e.message);
-      }).then(function () { delete S.saving[k]; });
-    }
-    function onPmChange(e) {
-      var box = e.target.closest("input[data-pm], input[data-pm-note]"), pb = e.target.closest("input[data-pmplant], input[data-pmplant-note]");
-      var t = box || pb;
-      if (!t) return false;
-      var isNote = t.hasAttribute("data-pm-note") || t.hasAttribute("data-pmplant-note");
-      if (box) {
-        var key = t.getAttribute(isNote ? "data-pm-note" : "data-pm"), o = A.LINE_BY_KEY[key] || A.ITEM_BY_KEY[key];
-        if (!o) return true;
-        var wrap = t.closest(".controls, .icall"), cb = wrap.querySelector("input[data-pm]"), nt = wrap.querySelector("input[data-pm-note]");
-        var on = cb.checked, note = nt ? nt.value : (o.pm_note || "");
-        if (isNote && on && note === (o.pm_note || "")) return true;
-        saveFlag(o, {key: key, on: on, note: on ? note : ""});
-        return true;
-      }
-      var p = plants()[S.pipe];
-      if (!p) return true;
-      var pw = t.closest(".pmplant"), pcb = pw.querySelector("input[data-pmplant]"), pnt = pw.querySelector("input[data-pmplant-note]");
-      var pon = pcb.checked, pnote = pnt ? pnt.value : (p.pm_note || "");
-      if (isNote && pon && pnote === (p.pm_note || "")) return true;
-      saveFlag(null, {pid: p.pid, dir: p.dir, on: pon, note: pon ? pnote : ""});
-      return true;
-    }
-
     // ---- close-out panel (checklist group 9) ----
     // Not one plant: what the end-of-state rows of the QC/Country checklist need, computed from the decisions made so far. Nothing here is saved; it is read off the page and typed into the sheets.
     function closeoutHtml() {
@@ -769,7 +795,6 @@
       var held = ITEMS.filter(function (it) { return it.kind === "monitor" && it.call === "hold"; });
       var entities = ITEMS.filter(function (it) { return it.kind === "entity"; });
       var concerns = ITEMS.filter(function (it) { return it.kind === "concern" && it.call === "confirmed"; });
-      var pm = pmCount();
       // records from a utility resource plan, by what the unit's IRP box needs (row 37)
       var irpRecs = LINES.concat(ITEMS).filter(function (o) { return o.irp; });
       var irpNew = irpRecs.filter(function (o) { return o.kind === "new_row"; });
@@ -794,7 +819,6 @@
         (promote.length ? "; " + promote.length + " to be added to the database" : "") + (toSheet.length ? "; " + toSheet.length + " sent to the possible-updates sheet" : "") + ".");
       if (entities.length) sentences.push(entities.length + " new owner" + (entities.length === 1 ? "" : "s") + " or operator" + (entities.length === 1 ? "" : "s") + " to create in the database.");
       if (concerns.length) sentences.push(plural(concerns.length, "open question") + " about existing data confirmed for follow-up.");
-      if (pm) sentences.push(plural(pm, "question") + " for the project manager.");
       sentences.push("Researched with an AI agent (Claude); every change was checked by a person on the review page before it went into the actions workbook.");
       var draft = sentences.join(" ");
       var unitText3 = ["mark updated"].concat(units.updated.map(unitText2)).concat(["", "mark no changes"]).concat(units.none.map(unitText2)).join("\n");
@@ -858,7 +882,6 @@
 
       if (held.length) h += "<section><h3>Watch items held, with notes</h3><p>Still on the watch list after this review. They come back on the next rebuild.</p><ul>" +
         held.map(function (it) { return "<li>" + esc(plantOf(it).name) + ": " + esc(A.itemHead(it)) + (it.call_note ? ' <span class="muted">' + esc(it.call_note) + "</span>" : "") + "</li>"; }).join("") + "</ul></section>";
-      if (pm) h += "<section><h3>Questions for the project manager</h3><p>" + plural(pm, "question") + ' flagged on this page. <a href="#/?pm=1">show them</a>. The evidence file gathers them in one place.</p></section>';
       h += "</div>";
       closeoutCopy = {units: unitText3, draft: draft};
       return h;
@@ -1069,7 +1092,7 @@
         "<ul>" +
         "<li><b>Left list:</b> every plant in this scope, on three tabs. <b>Suggestions</b> holds the batch's changes to plants GEM tracks, in two sections. <b>Plants</b>: one card per tracked plant the batch proposes changes for, with its questions and owners to create. " +
         "<b>Watch list</b>: one card per tracked plant with something to keep an eye on. " +
-        "<b>To check</b> holds the plants the batch proposed nothing for. Each shows one line, <b>no suggested changes</b>: look the plant over, set its Last Updated and Research status in the database, then mark it <b>checked</b> (or <b>hold for later</b>). That is how the page can say every plant was looked at. A plant whose every unit already shows a Last Updated from this cycle loads grayed out as already checked in the database, so hide done drops it. <b>New</b> holds everything the batch proposes adding: one card per plant GEM does not track yet, and one \"new units at\" card per tracked plant with new unit rows, leads, or questions on whether something is new to the tracker (a possible duplicate, whether a unit exists, whether it passes the size threshold). It lists them in two sections split by a line: <b>new rows to add</b> first, the major decisions, where the batch wrote the row for a new plant or new units; then <b>leads and questions</b>, the cards with only leads, watch items or questions and no row yet. " +
+        "<b>To check</b> holds the plants the batch proposed nothing for. Each shows one line, <b>no suggested changes</b>: look the plant over, set its Last Updated and Research status in the database, then mark it <b>checked</b> (or <b>hold for later</b>). It also holds every plant in development with a unit not updated this cycle (Last Updated blank or before the cycle start), with its suggestions and a <b>plant checked this cycle</b> line to mark once they are decided. That is how the page can say every plant was looked at. A plant whose every unit already shows a Last Updated from this cycle loads grayed out as already checked in the database, so hide done drops it. <b>New</b> holds everything the batch proposes adding: one card per plant GEM does not track yet, and one \"new units at\" card per tracked plant with new unit rows, leads, or questions on whether something is new to the tracker (a possible duplicate, whether a unit exists, whether it passes the size threshold). It splits them into two sub-tabs: <b>new plants and units</b>, the major decisions, where the batch wrote the row for a new plant or new units; and <b>leads and questions</b>, the cards with only leads, watch items or questions and no row yet. " +
         "A plant can have a card in each section; the cards link to each other. Click a card to open it.</li>" +
         "<li><b>Card:</b> a plant's proposed changes, one per cell, grouped by unit. Each change shows the cell as it is <b>now</b> and the <b>proposed</b> value, " +
         "plus the source links that back it. A new link is <b>added next to</b> the links already in the Data Source cell. It never replaces one. " +
@@ -1088,7 +1111,7 @@
         "<li><b>Checklist:</b> every change and item is sorted into one of the groups of the GOGPT QC/Country checklist (the dashed chip with the group's name, such as \"status and timeline\"; hover it for the rows it ticks). " +
         "The <b>checklist</b> menu under <b>more filters</b> shows one group at a time, decided or not.</li>" +
         "<li><b>Validation report:</b> a gray box headed <b>The database's validation report says</b> means the change answers an error on GEM's validation report. A <b>validation fix</b> chip means it carries a value and a source: accept it and the value is typed into the web form.</li>" +
-        "<li><b>Filters:</b> the <b>country</b>, <b>state</b> and <b>status</b> menus, decision and search sit in the bar at the top. <b>ask the PM</b> shows only what was flagged for the PM, and <b>data centers only</b> keeps the plants tied to a gas-fired data center. " +
+        "<li><b>Filters:</b> the <b>country</b>, <b>state</b> and <b>status</b> menus, decision and search sit in the bar at the top. The <b>plant type</b> menu splits data centers and backup power from the other power plants. " +
         "<b>more filters</b> holds kind, checklist, attribute, batch, confidence and decided by, and <b>reset</b> clears them all. <b>hide done</b> drops the plants with nothing left to decide.</li>" +
         "</ul>" +
         "<h4>your four calls</h4>" +
@@ -1099,8 +1122,6 @@
         "<li><b>suggest:</b> something else is right, so type the value or a note, and the source link if you have one. The researcher looks at it again; it does not go into the workbook as is.</li>" +
         "</ul>" +
         "<p><b>A plant with no suggested changes</b> takes two calls instead: <b>checked</b> (you looked at it and set its Last Updated and Research status in the database) and <b>hold for later</b>.</p>" +
-        "<p><b>Ask the PM:</b> a checkbox beside every change, every item and at the top of every plant. It sits beside your decision, so you can accept something and still flag it. " +
-        "Write the question in the box that appears. The evidence file gathers the questions in one place.</p>" +
         "<h4>the five kinds of item</h4>" +
         "<ul>" +
         "<li><b>Question about existing data:</b> the researcher doubts something already in GEM: a value that could not be checked, two sources that disagree, a possible duplicate. " +
@@ -1126,7 +1147,7 @@
         "</ol>" +
         "<h4>good to know</h4>" +
         "<ul>" +
-        "<li><b>Undo:</b> click the pressed button again, or press <kbd>u</kbd>. Nothing is deleted; the log just records the undo. Unticking <b>ask the PM</b> works the same way.</li>" +
+        "<li><b>Undo:</b> click the pressed button again, or press <kbd>u</kbd>. Nothing is deleted; the log just records the undo.</li>" +
         "<li>A grayed change is already decided or held. A bright change still needs you.</li>" +
         "<li><b>theme</b> and the half-circle button change the page's colors.</li>" +
         "<li>Press <kbd>?</kbd> for the keyboard shortcuts.</li>" +
@@ -1181,37 +1202,29 @@
       hideFields: ["gem_unit_id", "unit_name", "group", "group_label", "checks", "monitor_kind", "lead_for", "pm_flag", "pm_note", "pm_by", "duplicate_of", "concern_type_raw", "plant_name", "validation_errors", "validation_fix", "proposed_value", "ready", "question", "finding", "merged_from", "recommendation_raw"],
       itemFacets: ["group"],
       store: {flag: "/api/flag"},
-      QK: {decision: "d", kind: "k", group: "g", tier: "t", dir: "dir", column: "col", q: "q", country: "c", state: "st", status: "sts", dc: "dc", by: "by", captive: "cap", pm: "pm"},
+      QK: {decision: "d", kind: "k", group: "g", tier: "t", dir: "dir", column: "col", q: "q", country: "c", state: "st", status: "sts", dc: "dc", by: "by", captive: "cap"},
       routeEmpty: "all",         // every status (or country, state) ticked is written as "all" in the address, since the status default is not empty
 
       slots: {
-        "queue-pane": '<div id="qtabs" class="tabs qtabs" role="tablist" aria-label="queue"></div>',
+        "queue-pane": '<div id="qtabs" class="tabs qtabs" role="tablist" aria-label="queue"></div><div id="qsubs" class="tabs qtabs qsubs" role="tablist" aria-label="new" hidden></div>',
         "filters": '<span id="f-country" class="countries" role="group" aria-label="country" hidden></span><span id="f-state" class="countries" role="group" aria-label="state" hidden></span><span id="f-status" class="countries" role="group" aria-label="status" hidden></span>' +
-          '<label class="check" data-tip="only records flagged ask the PM: lines, items and whole plants. Decided ones are listed too"><input type="checkbox" id="f-pm"> ask the PM</label>' +
-          '<label class="check" data-tip="only plants with a related data center: a plant any of whose records ticks QC/Country checklist row 39 (gas-fired data centers, US only)"><input type="checkbox" id="f-dc"> data centers only</label>' +
+          '<span id="f-dc" class="countries ptype" role="group" aria-label="plant type"></span>' +
           '<label data-after="f-kind" id="f-group-label"><span data-tip="the group of the GOGPT QC/Country checklist every change and item is sorted into; pick one to see everything in it, decided or not">checklist</span> <select id="f-group"></select></label>'
       },
 
       // ---- filters ----
-      defaults: function () { return {group: "", country: [], state: [], status: devDefault(), dc: false, captive: false, pm: false}; },
+      defaults: function () { return {group: "", country: [], state: [], status: devDefault(), dc: "", captive: false}; },
       // items (questions, watch items, entity checks) sit beside the edits whenever a checklist group is on;
       // on an addition or watch card the items ARE the card, so they stay in view whatever the filters say
-      itemsInView: function (fs, o, p) { return !!(fs.group || fs.captive || fs.pm || (p && cardKind(p) !== "plant")); },
+      itemsInView: function (fs, o, p) { return !!(fs.group || fs.captive || (p && cardKind(p) !== "plant")); },
       match: function (o, p, fs, skip) {
         if (skip !== "group" && fs.group && groupOf(o) !== fs.group) return false;
         if (fs.captive && !isCaptive(o)) return false;
         if (skip !== "country" && fs.country.length && fs.country.indexOf(p.country) < 0) return false;
         if (skip !== "state" && fs.state.length && fs.state.indexOf(p.state) < 0) return false;
-        if (fs.pm && !o.pm_flag && !(p && p.pm_flag)) return false;
-        if (fs.dc && !hasDataCenter(p)) return false;
+        if (skip !== "dc" && dcMode(fs.dc) && (dcMode(fs.dc) === "dc") !== isBackupPlant(p)) return false;
         if (skip !== "status" && fs.status.length && !statusOn(p, fs.status)) return false;
         return true;
-      },
-      tally: function (p) {
-        var pm = p.pm_flag ? 1 : 0;
-        p.lines.forEach(function (l) { if (l.pm_flag) pm++; });
-        p.items.forEach(function (it) { if (it.pm_flag) pm++; });
-        p._pm = pm;
       },
       facetVal: function (o, facet) { return facet === "group" ? groupOf(o) : o[facet]; },
       renderChips: function () {
@@ -1228,6 +1241,22 @@
         function menu(id, field, values) {
           var box = $(id);
           box.onclick = function (e) {
+            // the state grid inside the country menu: one button per state, and select all / deselect all
+            var sb = field === "country" && e.target.closest("button[data-st], button.stoggle");
+            if (sb) {
+              e.stopPropagation();
+              var ok = stateChoices(), cur = picked(FS().state), now = FS().state && FS().state.length ? cur : ok.slice(), next;
+              if (sb.classList.contains("stoggle")) next = ok.length && now.length === ok.length ? [NO_COUNTRY] : [];
+              else {
+                var st = sb.getAttribute("data-st");
+                now = now.indexOf(st) >= 0 ? now.filter(function (x) { return x !== st; }) : now.concat([st]);
+                next = now.length === ok.length ? [] : now.length ? now : [NO_COUNTRY];
+              }
+              FS().state = next;
+              rememberStates();
+              A.changed();
+              return;
+            }
             if (!e.target.classList.contains("ctoggle")) return;
             e.stopPropagation();
             var on = Array.prototype.every.call(box.querySelectorAll("input[type=checkbox]"), function (i) { return i.checked; });
@@ -1299,22 +1328,24 @@
           if (g) Array.prototype.forEach.call(sbox.querySelectorAll("input[value]:not(:disabled)"), function (i) { if (!isNew(i.value) && isDev(i.value) === (g === "dev")) i.checked = e.target.checked; });
           setStatus();
         };
-        $("f-dc").onchange = function () { FS().dc = this.checked; A.changed(); };
-        // flagged records are often already decided, so ticking the box lifts the undecided-only default
-        $("f-pm").onchange = function () { FS().pm = this.checked; if (this.checked) FS().decision = ""; A.changed(); };
-        // the ask the PM and data center boxes sit after the search bar, just before the more filters button group (not inside it)
-        var fm = $("f-more"); fm = fm.closest(".fbtns") || fm; fm.parentNode.insertBefore($("f-pm").closest("label"), fm); fm.parentNode.insertBefore($("f-dc").closest("label"), fm);
+        // the plant type menu: both ticked or none ticked shows every plant (unticking the last box ticks both again)
+        $("f-dc").onchange = function () {
+          var on = Array.prototype.filter.call(this.querySelectorAll("input[type=checkbox]"), function (i) { return i.checked; }).map(function (i) { return i.value; });
+          FS().dc = on.length === 1 ? on[0] : "";
+          A.changed();
+        };
+        // the plant type menu sits after the search bar, just before the more filters button group (not inside it)
+        var fm = $("f-more"); fm = fm.closest(".fbtns") || fm; fm.parentNode.insertBefore($("f-dc"), fm);
         // kind and checklist sit with the other less-used filters
         var more = $("more-filters"), first = more.firstElementChild;
         [$("f-kind").closest("label"), $("f-group-label")].forEach(function (l) { if (l) more.insertBefore(l, first); });
         document.addEventListener("click", function (e) {
-          Array.prototype.forEach.call(document.querySelectorAll("#f-country details, #f-state details, #f-status details"), function (d) { if (d.open && !d.contains(e.target)) d.open = false; });
+          Array.prototype.forEach.call(document.querySelectorAll("#f-country details, #f-state details, #f-status details, #f-dc details"), function (d) { if (d.open && !d.contains(e.target)) d.open = false; });
         });
       },
       syncControls: function () {
         var fs = FS();
-        $("f-dc").checked = !!fs.dc;
-        $("f-pm").checked = !!fs.pm;
+        fs.dc = dcMode(fs.dc);
         // a route from before the where buttons (several ticked states) or for a place not on the page falls back to the whole page
         if (!whereValid()) { fs.country = []; fs.state = []; }
       },
@@ -1338,14 +1369,13 @@
           }
           if (fs.kind) chipFn("kind", "kind: " + (KIND_LABEL[fs.kind] || fs.kind), true);
           if (fs.group) chipFn("group", "checklist: " + groupLabel(fs.group), true);
-          if (fs.pm) chipFn("pm", "flagged ask the PM", false);
-          if (fs.dc) chipFn("dc", "plants with data centers", false);
+          if (dcMode(fs.dc)) chipFn("dc", "plant type: " + DC_LABEL[dcMode(fs.dc)], false);
           if (fs.captive) chipFn("captive", "captive power (rows " + CAPTIVE_ROWS.join(", ") + ")", false);
         }
       },
       progressNote: function () {
-        var pm = pmCount(), tracked = trackedPlants(), done = tracked.filter(plantChecked).length;
-        return (tracked.length ? " &middot; " + done + " of " + plural(tracked.length, "plant") + " checked" : "") + (pm ? " &middot; " + pm + " flagged for the PM" : "");
+        var tracked = trackedPlants(), done = tracked.filter(plantChecked).length;
+        return (tracked.length ? " &middot; " + done + " of " + plural(tracked.length, "plant") + " checked" : "");
       },
       progressHtml: function () {
         var gs = groupStats();
@@ -1378,29 +1408,35 @@
       // ---- the queue and the checklist pane ----
       renderQueue: function () { renderQtabs(); if (VIEW !== "checklist") return false; renderChecklist(); return true; },
       // the queue lists one tab at a time; opening a card from the other tab (a link, j / k never cross) switches to it
-      queueShows: function (p) { return qtabOf(p) === QTAB; },
-      beforeSelect: function (p) { if (!p || qtabOf(p) === QTAB) return false; setQtab(qtabOf(p)); return true; },
+      queueShows: inQueue,
+      beforeSelect: function (p) {
+        if (!p || inQueue(p)) return false;
+        setQtab(qtabOf(p));
+        if (QTAB === "new") setNewSub(newSubOf(p));
+        return true;
+      },
       hideItemsSwitch: false,
       hideDoneInFilters: true,
       // a header before the first card of each section, with how many of its cards the pane shows
       queueSection: function (p, prev, shown) {
         var k = sectionOf(p);
+        if (qtabOf(p) === "new") return "";      // the new tab's sub-tabs name its two sections
         if (prev && sectionOf(prev) === k) return "";
         var n = shown.filter(function (x) { return sectionOf(x) === k; }).length;
         return '<span' + tipAttrs(SECTION_TIP[k]) + ">" + esc(SECTION[k]) + '</span> <span class="n">' + n + "</span>";
       },
       queueRow: function (p, i, x) {
-        var pm = p._pm ? ' <span class="pm"' + tipAttrs(p._pm + " question" + (p._pm === 1 ? "" : "s") + " for the PM on this plant") + ">PM " + p._pm + "</span>" : "";
         var un = unitNames(p), k = cardKind(p);
-        if (noChanges(p)) {       // a plant with nothing proposed: to check, checked, or held for later
-          var d = cur(p.lines[0]);
-          x.badge = d === "accept" || preChecked(p.lines[0]) ? '<span class="n">checked</span>' : d === "hold" ? '<span class="n todo">held for later</span>' : '<span class="n todo">to check</span>';
+        var cl = noChanges(p) ? p.lines[0] : p.to_check ? checkLineOf(p) : null;
+        if (cl) {       // a plant on the to check tab: to check, checked, or held for later
+          var d = cur(cl);
+          x.badge = d === "accept" || preChecked(cl) ? '<span class="n">checked</span>' : d === "hold" ? '<span class="n todo">held for later</span>' : '<span class="n todo">to check</span>';
         }
         var where = p.statewide ? "statewide" : k === "watch" ? "watch" :
           k === "addition" ? (untracked(p) ? "new plant" : addCount(p, ", ")) :
           (p.units.length + " unit" + (p.units.length === 1 ? "" : "s"));
         return '<div class="pname">' + esc(p.name || "(no name)") +
-          (un.length && k === "plant" ? ' <span class="pseg">' + esc(un[0]) + (un.length > 1 ? " +" + (un.length - 1) : "") + "</span>" : "") + pm +
+          (un.length && k === "plant" ? ' <span class="pseg">' + esc(un[0]) + (un.length > 1 ? " +" + (un.length - 1) : "") + "</span>" : "") +
           '</div><div class="pmeta"><span>' + esc(p.statewide ? p.state : (untracked(p) ? "not in GEM yet" : plantId(p))) + " &middot; " + esc(where) +
           '</span><span class="grow"></span>' + x.badge + '</div>' + (x.dots ? '<div class="dots">' + x.dots + "</div>" : "");
       },
@@ -1427,7 +1463,8 @@
       lineChips: function (l, base) {
         var chips = [];
         if (l.kind === "checked") {        // no confidence or severity chip: there is no proposed value to rate
-          chips.push(chip("no suggested changes", "oo", "the research batch found nothing to change on this plant. Mark it checked once you have looked it over and set its Last Updated and Research status in the database"));
+          chips.push(withSuggestions(l) ? chip("not updated this cycle", "oo", "a plant in development whose units show no Last Updated from this cycle. Decide its suggestions, set Last Updated and Research status in the database, then mark it checked")
+                                        : chip("no suggested changes", "oo", "the research batch found nothing to change on this plant. Mark it checked once you have looked it over and set its Last Updated and Research status in the database"));
           base = [];
         }
         if (l.kind === "new_row") {        // the title says new unit or new plant; one chip counts the verified sources. No confidence, severity or checklist chip: all three read the same on every new row
@@ -1440,7 +1477,6 @@
         if (l.location && l.location.needs_review) chips.push(chip("needs a second look", "single", "the researcher was not sure of this point: check it against the satellite picture before accepting"));
         if (l.kind !== "new_row") chips.push(groupChip(l));
         if (l.irp) chips.push(irpChip(l));
-        if (l.pm_flag) chips.push(pmChip(l));
         return chips;
       },
       columnNoun: "attribute",
@@ -1450,7 +1486,7 @@
       columnText: function (c) { return c === "Latitude" ? "Location" : c; },
       lineTitle: function (l) {
         var pv = l.proposed_values || {};
-        if (l.kind === "checked") return "No suggested changes";
+        if (l.kind === "checked") return withSuggestions(l) ? "Plant checked this cycle" : "No suggested changes";
         if (l.location) return "Location";
         if (l.kind === "new_row") {        // "New unit: CT31-1", "New plant: Gowanus repowering (3 units)"
           var n = (l.units || []).length;
@@ -1472,7 +1508,6 @@
         if (l.kind !== "checked" || !cur(l)) return null;
         return (cur(l) === "accept" ? "checked by " : "held for later by ") + (l.decided_by || "?") + " " + A.timeOf(l.decided_at) + (blankv(l.decision_note) ? "" : ". " + l.decision_note);
       },
-      lineControls: function (l) { return pmBox(l, "data-pm", l.key); },
       // a no-change plant already checked in the database this cycle: grayed and left out of the open counts, so "hide done" drops it
       counted: function (l) { return !preChecked(l); },
       dimmed: function (l) { return A.grayed(l) || preChecked(l); },
@@ -1514,7 +1549,7 @@
       kindClass: function (it) { return it.kind === "monitor" ? "watch" : ""; },
       itemChips: function (it) {
         return (isLead(it) ? chip("lead", "lead", "not enough yet to write the row; research further puts it on the next batch's briefs") + " " : "") +
-          groupChip(it) + (it.irp ? " " + irpChip(it) : "") + (it.merged_from ? " " + mergedChip(it) : "") + (it.pm_flag ? " " + pmChip(it) : "");
+          groupChip(it) + (it.irp ? " " + irpChip(it) : "") + (it.merged_from ? " " + mergedChip(it) : "");
       },
       itemFacts: function (it) {
         if (it.kind !== "monitor") {
@@ -1534,7 +1569,6 @@
         return facts.length ? '<div class="facts">' + facts.join(" ") + "</div>" : "";
       },
       itemNoteHint: function (it) { return it.kind === "monitor" ? " (needed to remove from the watchlist)" : ""; },
-      itemControls: function (it) { return pmBox(it, "data-pm", it.key); },
       // items grouped by checklist group, in the dataset's order
       itemGroup: {
         of: groupOf,
@@ -1558,7 +1592,7 @@
                 !untracked(p) && k === "addition" && "<b>new units proposed at this plant</b>", k === "watch" && "<b>watch list: nothing here changes a cell</b>",
                 p.state && esc(p.state), k === "plant" && p.units.length && plural(p.units.length, "unit"),
                 k === "plant" && unitStatusText(p), k === "plant" && unitCapacityText(p),
-                noChanges(p) && "<b>no suggested changes</b>",
+                noChanges(p) && "<b>no suggested changes</b>", p.to_check && !noChanges(p) && "<b>in development, not updated this cycle</b>",
                 k !== "watch" && !noChanges(p) && A.tierSummary(p), links.length && '<span class="xcards">' + links.join(" ") + "</span>",
                 ];
       },
@@ -1587,9 +1621,8 @@
         }
         var xc = e.target.closest("a[data-card]");
         if (xc) { e.preventDefault(); A.selectPipe(+xc.getAttribute("data-card")); return true; }
-        return !!e.target.closest(".pmbox, .pmnote");       // the ask-the-PM box saves on change, not on click
+        return false;
       },
-      onCardChange: onPmChange,
       applyRecord: function (r) {
         if (!("flag" in r)) return false;
         applyFlagRecord(r);
@@ -1606,6 +1639,7 @@
         renderScope();
         setView("plants");        // no checklist tab on the left bar any more
         $("qtabs").addEventListener("click", onQtabClick);
+        if ($("qsubs")) $("qsubs").addEventListener("click", onQsubClick);
       },
       afterReload: function () { renderScope(); }
     };

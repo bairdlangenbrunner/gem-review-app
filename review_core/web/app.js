@@ -506,6 +506,8 @@
   }
   function selectPipe(i, lineIdx) {
     if (S.pipe !== i) S.igOpen = {};          // item groups collapse again on a new card
+    // a pin (the name link, the everything tab, "show all", "show them") holds only while its card is open: leaving it lets "hide done" drop that card again
+    if (S.pin >= 0 && S.pin !== i) S.pin = -1;
     S.panel = null;
     S.pipe = i;
     S.tab = defaultTab(cards()[i]);
@@ -583,7 +585,15 @@
     if (!/^https?:\/\//i.test(u)) return esc(u);
     return '<a href="' + esc(u) + '" target="_blank" rel="noopener">' + esc(shortUrl(u)) + "</a>";
   }
-  function tag(t) { return t ? '<span class="tag tag-' + t + '">' + t + "</span>" : ""; }
+  var TAG_TIP = {
+    fill: "the cell is blank now: this puts a value (or links) in it",
+    add: "new links go in beside the ones already there, which stay",
+    replace: "the links already there are swapped out: struck-through ones are removed, highlighted ones go in",
+    change: "the value already there is overwritten",
+    clear: "the value already there is removed",
+    drop: "the links already there are removed"
+  };
+  function tag(t) { return t ? '<span class="tag tag-' + t + '"' + (TAG_TIP[t] ? tipAttrs(TAG_TIP[t]) : "") + ">" + t + "</span>" : ""; }
   // a small button that copies `text` (a proposed value or link) to the clipboard; onCardClick handles it
   function copyBtn(text) {
     if (blankv(text)) return "";
@@ -663,9 +673,15 @@
     var col = l.ref_col || "Data Source";
     var curr = asList(l.current_ref), prop = asList(l.proposed_refs);
     var added = prop.filter(function (u) { return curr.indexOf(u) < 0; });
+    // links the researcher found wrong (record field remove_refs): struck through in the proposed column, asking the person to take them out of the box
+    var gone = asList(l.remove_refs).filter(function (u) { return curr.indexOf(u) >= 0; });
     var nowH = curr.length ? "<ul>" + curr.map(function (u) { return "<li>" + shortLink(u) + "</li>"; }).join("") + "</ul>" : "";
     var propH, t;
-    if (!prop.length) { propH = '<span class="muted">no link proposed' + (l.kind === "delete" ? " (the value is cleared; the links stay)" : "") + "</span>"; t = ""; }
+    if (gone.length) {
+      t = added.length ? "replace" : "drop";
+      propH = "<ul>" + curr.map(function (u) { return '<li class="' + (gone.indexOf(u) < 0 ? "kept" : "dropped") + '">' + shortLink(u) + "</li>"; }).join("") +
+        added.map(function (u) { return '<li><span class="newref c-' + tierOf(l) + '">' + shortLink(u) + "</span>" + copyBtn(u) + " " + vmark(u, l) + "</li>"; }).join("") + "</ul>";
+    } else if (!prop.length) { propH = '<span class="muted">no link proposed' + (l.kind === "delete" ? " (the value is cleared; the links stay)" : "") + "</span>"; t = ""; }
     else {
       t = !curr.length ? "fill" : (added.length ? "add" : "");
       propH = "<ul>" + curr.map(function (u) { return '<li class="kept">' + shortLink(u) + "</li>"; }).join("") +
@@ -902,7 +918,7 @@
   function renderCard() {
     var card = $("card");
     if (S.panel && T.cardPanel) { card.innerHTML = T.cardPanel(S.panel); S.shown = []; return; }
-    if (S.pipe < 0) { card.innerHTML = '<div class="empty">' + (S.visible.length && S.hideDone ? "every " + W.card + " in view is done. Turn off \u201chide done\u201d to see them." : "nothing matches the filters.") + "</div>"; S.shown = []; return; }
+    if (S.pipe < 0) { card.innerHTML = '<div class="empty">' + (S.visible.length && S.hideDone ? "Every " + W.card + " in view is done. Turn off \u201chide done\u201d to see them." : "Nothing matches the filters.") + "</div>"; S.shown = []; return; }
     var p = cards()[S.pipe], q = FS.q.trim().toLowerCase();
     var ctx = (T.cardContext ? T.cardContext(p) : [tierSummary(p)])
       .filter(Boolean).map(function (x) { return "<span>" + x + "</span>"; }).join("");
@@ -1390,6 +1406,7 @@
   }
   // "how to": a plain-language page on what the app shows and what each call does. T.info (HTML, or a function returning it) replaces the generic text.
   function savedWhere() {
+    if (STATIC && (window.REVIEW_STATIC || {}).sandbox) return " on this testing page only. They are never added to any batch's log, so try anything";
     return STATIC ? (Store.status && Store.status().state === "synced" ?
       " on this page, where the sender reads it back. <b>push to log</b> in the top bar asks for your new calls to be added to the batch's log" :
       " kept in this browser. Click <b>download decisions</b> in the top bar when you are done (or any time) and send the file back; the calls are then added to the batch's log") :
@@ -1744,8 +1761,10 @@
         FS = defaults(); FS.decision = "";
         syncControls(); S.pin = pi; refilter(true);
       }
-      if (pi >= 0 && S.visible.indexOf(pi) >= 0 && S.pipe !== pi) selectPipe(pi);
-      if (pi >= 0 && S.visible.indexOf(pi) >= 0) { S.pipe = pi; renderQueue(); renderCard(); var li = $("pipes").querySelector("li.sel"); if (li) li.scrollIntoView({block: "nearest"}); }
+      // a linked or restored card that "hide done" drops stays closed: refilter has already moved on to the next card or the all-done note
+      var take = pi >= 0 && S.visible.indexOf(pi) >= 0 && !queueHides(pi);
+      if (take && S.pipe !== pi) selectPipe(pi);
+      if (take) { S.pipe = pi; renderQueue(); renderCard(); var li = $("pipes").querySelector("li.sel"); if (li) li.scrollIntoView({block: "nearest"}); }
     } finally { ROUTING = false; }
     writeRoute(true);
   }
@@ -1775,12 +1794,12 @@
           toast("saved " + r.count + " call" + (r.count === 1 ? "" : "s") + " to " + r.name);
         }, function (e) { toast(e && e.message ? e.message : "download failed"); });
       };
-      if (synced && Store.requestPush && !$("ledger-btn")) {
+      var SANDBOX = !!(window.REVIEW_STATIC || {}).sandbox;   // a testing page: calls stay on this page and never reach a decision log
+      if (synced && Store.requestPush && !SANDBOX && !$("ledger-btn")) {
         var pb = document.createElement("button");
         pb.id = "ledger-btn"; pb.type = "button"; pb.className = "ghost"; pb.textContent = "push to log";
         pb.dataset.tip = "ask Claude to add your calls that are not in the log yet; calls already logged or already pushed are left out. When a Claude session is watching this page it is woken at once (a comment sent to Claude) and asks whether to push the accepts to the tracker; otherwise it finds the request on its next check. Nothing is written to the tracker without a yes";
         var ledgerUrl = (window.REVIEW_STATIC || {}).ledger_url;
-        if (ledgerUrl) { pb.dataset.tipHref = ledgerUrl; pb.dataset.tipHrefLabel = "open the log ↗"; }
         pb.onclick = function () {
           Promise.resolve(Store.requestPush(pb)).then(function (r) {
             toast("push to log requested: " + r.count + " new call" + (r.count === 1 ? "" : "s") + " not yet in the log" +
@@ -1788,9 +1807,25 @@
           }, function (e) { toast(e && e.message ? e.message : "the request did not go through"); });
         };
         ex.parentNode.insertBefore(pb, ex.nextSibling);
+        // the log's link sits beside the button: a tip closes when the pointer leaves its control, so a link inside one could not be reached
+        if (ledgerUrl) {
+          var la = document.createElement("a");
+          la.id = "ledger-link"; la.href = ledgerUrl; la.target = "_blank"; la.rel = "noopener"; la.textContent = "open the log ↗";
+          pb.parentNode.insertBefore(la, pb.nextSibling);
+        }
       }
       var st = Store.status ? Store.status() : {state: "local"};
       if (st.state === "error") { STICKY = st.message; banner(); }
+      else if (SANDBOX && !$("sandbox-bar")) {
+        // a testing page: the title loses its " - testing version" tail (the browser tab keeps it) and a thin bar under the header says so
+        var h1 = document.querySelector(".top h1"), cut = h1 ? h1.textContent.indexOf(" - testing version") : -1;
+        if (cut > 0) h1.textContent = h1.textContent.slice(0, cut);
+        var bar = document.createElement("div"), msg = (window.REVIEW_STATIC || {}).sandbox_message ||
+          "Click anything you'd like; any buttons clicked here will not impact the GOGPT decision log or other functional review apps used by researchers. Reach out to Baird if you have any questions on this project.";
+        bar.id = "sandbox-bar"; bar.className = "sandbox-bar";
+        bar.innerHTML = '<span>TESTING VERSION</span> <span class="sandbox-q" tabindex="0" role="img" aria-label="about this testing page"' + tipAttrs(msg) + '>?</span>';
+        var top = document.querySelector(".top"); top.parentNode.insertBefore(bar, top.nextSibling);
+      }
       else if (!synced && Store.storageOk && !Store.storageOk()) { STICKY = "this browser is not keeping the log between visits (private window or storage blocked): download your decisions before closing the tab"; banner(); }
     }
     var dirs = D.dirs || [], scope = D.scope || {};
@@ -1862,13 +1897,13 @@
     if (keepLine >= 0 && $("line-" + keepLine)) setLine(keepLine, true);
   }
 
-  // ---- the tip popover (shows on hover and focus, stays while hovered, Esc dismisses) ----
+  // ---- the tip popover: shows after a pause on hover, or on keyboard focus; goes as soon as the pointer leaves its control, even onto the popover (Baird 2026-12-08); Esc dismisses ----
+  var TIP_DELAY = 800;      // ms the pointer rests on a control before its tip shows
   function initTips() {
-    var tip = document.createElement("div"), owner = null, hideT = 0, showT = 0;
+    var tip = document.createElement("div"), owner = null, showT = 0, pending = null;
     tip.id = "tip"; tip.className = "tip"; tip.setAttribute("role", "tooltip"); tip.hidden = true;
     document.body.appendChild(tip);
     function show(el) {
-      clearTimeout(hideT);
       owner = el; tip.innerHTML = '<div class="tip-head"></div>'; tip.firstChild.textContent = el.getAttribute("data-tip");
       var note = el.getAttribute("data-tip-note");
       if (note) { var n = document.createElement("div"); n.className = "tip-note"; n.textContent = "note: " + note; tip.appendChild(n); }
@@ -1880,19 +1915,15 @@
       var y = r.bottom + 6 + h > window.innerHeight - m ? r.top - 6 - h : r.bottom + 6;
       tip.style.left = x + "px"; tip.style.top = Math.max(m, y) + "px";
     }
-    function hide() { clearTimeout(showT); tip.hidden = true; owner = null; }
-    function later() { clearTimeout(hideT); hideT = setTimeout(hide, 150); }
+    function hide() { clearTimeout(showT); pending = null; tip.hidden = true; owner = null; }
+    // the popover takes no pointer events, so the pointer passes through it to whatever is under it and the tip goes the moment its control is left
     document.addEventListener("mouseover", function (e) {
       var el = e.target.closest && e.target.closest("[data-tip]");
       if (owner && !owner.isConnected) hide();
-      if (el) {
-        if (el === owner) { clearTimeout(hideT); return; }
-        clearTimeout(showT);
-        if (owner) show(el); else showT = setTimeout(function () { if (el.isConnected) show(el); }, 300);
-      } else {
-        clearTimeout(showT);
-        if (owner && !tip.contains(e.target)) later(); else if (tip.contains(e.target)) clearTimeout(hideT);
-      }
+      if (el && (el === owner || el === pending)) return;
+      if (owner) hide();
+      clearTimeout(showT); pending = el || null;
+      if (el) showT = setTimeout(function () { pending = null; if (el.isConnected) show(el); }, TIP_DELAY);
     });
     document.addEventListener("focusin", function (e) {
       var t = e.target.closest && e.target.closest("[data-tip]");
@@ -1901,9 +1932,9 @@
     document.addEventListener("focusout", function (e) { if (owner && owner.contains(e.target)) hide(); });
     document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !tip.hidden) { hide(); e.stopPropagation(); } }, true);
     document.documentElement.addEventListener("mouseleave", hide);
-    document.addEventListener("mousedown", function (e) { if (owner && !tip.contains(e.target) && !owner.contains(e.target)) hide(); });
+    document.addEventListener("mousedown", function (e) { clearTimeout(showT); pending = null; if (owner && !owner.contains(e.target)) hide(); });
     window.addEventListener("blur", hide);
-    document.addEventListener("scroll", function (e) { if (owner && !tip.contains(e.target)) hide(); }, true);
+    document.addEventListener("scroll", function () { if (owner || pending) { pending = null; hide(); } }, true);
   }
   // the tracker's slot HTML goes into the named slots; an element with data-after / data-before="<id>" moves next to that control (or its label)
   function fillSlots() {
@@ -1958,8 +1989,7 @@
       box.addEventListener("change", function () {
         S[c[1]] = box.checked;
         try { localStorage.setItem(c[2], S[c[1]] ? "1" : "0"); } catch (e) { /* ignore */ }
-        renderQueue();
-        if (c[0] === "hide-done") renderCard();      // hide done also drops the decided lines inside the open card
+        refilter();      // the open card moves on when the switch drops it from the queue; hide done also drops the decided lines inside the open card
       });
     });
     $("pipes").addEventListener("click", function (e) {
