@@ -401,7 +401,7 @@ test("the left list has two tabs: suggestions (vessels in the backend, items) an
     A.S.hideDone = false;
     A.renderQueue();
     var tabs = P.$("qtabs").innerHTML;
-    assert.match(tabs, /data-qtab="suggestions" aria-selected="true"[^>]*>suggestions <span class="n">2<\/span>/);
+    assert.match(tabs, /data-qtab="suggestions" aria-selected="true"[^>]*>suggestions <span class="n">1<\/span>/);   // Arctic Spirit; the items card is not listed under the default filters
     assert.match(tabs, /data-qtab="new" aria-selected="false"[^>]*>new <span class="n">1<\/span>/);
     var html = P.$("pipes").innerHTML;
     assert.match(html, /Arctic Spirit/);
@@ -411,7 +411,9 @@ test("the left list has two tabs: suggestions (vessels in the backend, items) an
     html = P.$("pipes").innerHTML;
     assert.match(html, /Hull 5 \(Jiangnan\)/);
     assert.doesNotMatch(html, /Arctic Spirit/);
-    P.$("qtabs").querySelector('button[data-qtab="suggestions"]').click();
+    // the stub finds nothing inside an element, so the tab bar's click listener gets a button-shaped target
+    var btn = {getAttribute: function () { return "suggestions"; }};
+    P.$("qtabs")._listeners.click.forEach(function (fn) { fn({target: {closest: function () { return btn; }}}); });
     assert.match(P.$("qtabs").innerHTML, /data-qtab="suggestions" aria-selected="true"/);
     assert.match(P.$("pipes").innerHTML, /Arctic Spirit/);
   });
