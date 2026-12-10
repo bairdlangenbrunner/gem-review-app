@@ -393,3 +393,26 @@ test("hide done drops the decided lines inside the open vessel card, and show th
     assert.ok(P.$("card").innerHTML.indexOf('id="line-' + done._i + '"') > 0, "show them: the decided line is back");
   });
 });
+
+test("the left list has two tabs: suggestions (vessels in the backend, items) and new (new rows); opening a card switches to its tab", function () {
+  var P = page();
+  return P.booted.then(function () {
+    var A = P.app.api;
+    A.S.hideDone = false;
+    A.renderQueue();
+    var tabs = P.$("qtabs").innerHTML;
+    assert.match(tabs, /data-qtab="suggestions" aria-selected="true"[^>]*>suggestions <span class="n">2<\/span>/);
+    assert.match(tabs, /data-qtab="new" aria-selected="false"[^>]*>new <span class="n">1<\/span>/);
+    var html = P.$("pipes").innerHTML;
+    assert.match(html, /Arctic Spirit/);
+    assert.doesNotMatch(html, /Hull 5 \(Jiangnan\)/);
+    A.selectPipe(A.cards().map(function (p) { return p.pid; }).indexOf("c:a:7"));
+    assert.match(P.$("qtabs").innerHTML, /data-qtab="new" aria-selected="true"/);
+    html = P.$("pipes").innerHTML;
+    assert.match(html, /Hull 5 \(Jiangnan\)/);
+    assert.doesNotMatch(html, /Arctic Spirit/);
+    P.$("qtabs").querySelector('button[data-qtab="suggestions"]').click();
+    assert.match(P.$("qtabs").innerHTML, /data-qtab="suggestions" aria-selected="true"/);
+    assert.match(P.$("pipes").innerHTML, /Arctic Spirit/);
+  });
+});

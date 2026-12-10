@@ -61,7 +61,7 @@
   window.ReviewApp.define(function (A) {
     // the "record issues" link is off for now
     try { var ri = document.getElementById("issues-link"); if (ri) ri.hidden = true; } catch (e) { /* ignore */ }
-    var $ = A.$, esc = A.esc, chip = A.chip, blankv = A.blankv, sameVal = A.sameVal;
+    var $ = A.$, esc = A.esc, chip = A.chip, blankv = A.blankv, sameVal = A.sameVal, S = A.S;
     var MACHINES = TB.machine_reviewers || ["backend sync", "§5 regrade"];
     var VERB = {accept: "accepted", hold: "held", reject: "rejected", suggest: "suggested"};
 
@@ -77,6 +77,44 @@
     // a record a machine or a directed session write made, not a reviewer's click
     function machineCall(l) {
       return !!(l.reviewed && l.decision && (MACHINES.indexOf(l.decided_by) >= 0 || /^accepted by claude session/i.test(String(l.decision_note || ""))));
+    }
+
+    // ---- the queue tabs: suggestions | new ----
+    // suggestions: changes to vessels the backend already has (and the items with no vessel); new: vessels the research proposes adding, one new row each
+    var QTAB = "suggestions";
+    try { if (localStorage.getItem("lng-qtab") === "new") QTAB = "new"; } catch (e) { /* ignore */ }
+    var QTAB_TIP = {suggestions: "changes the research proposes to vessels already in the backend sheet, and the items with no vessel",
+                    "new": "vessels the backend sheet does not have yet: each card is one new row, added by hand once accepted"};
+    function qtabOf(p) { return p.new ? "new" : "suggestions"; }
+    function inQueue(p) { return qtabOf(p) === QTAB; }
+    function setQtab(t) {
+      QTAB = t;
+      try { localStorage.setItem("lng-qtab", t); } catch (e) { /* ignore */ }
+    }
+    // the tab buttons, each with how many cards it would list under the current filters, and how many of those are still open
+    function renderQtabs() {
+      var box = $("qtabs");
+      if (!box) return;
+      var all = A.cards(), c = {suggestions: {n: 0, open: 0}, "new": {n: 0, open: 0}};
+      S.visible.forEach(function (i) {
+        var p = all[i], done = p.lines.length > 0 && !p.lines.some(A.isOpen), k = c[qtabOf(p)];
+        if (S.hideDone && done && i !== S.pin) return;
+        k.n++;
+        if (!done) k.open++;
+      });
+      box.innerHTML = [["suggestions", "suggestions"], ["new", "new"]].map(function (t) {
+        var k = c[t[0]];
+        return '<button type="button" role="tab" data-qtab="' + t[0] + '" aria-selected="' + (QTAB === t[0]) + '"' + A.tipAttrs(QTAB_TIP[t[0]] + ". " + k.open + " of the " + k.n + " listed still open") + ">" +
+          t[1] + ' <span class="n">' + k.n + "</span></button>";
+      }).join("");
+    }
+    function onQtabClick(e) {
+      var b = e.target.closest("button[data-qtab]");
+      if (!b || b.getAttribute("data-qtab") === QTAB) return;
+      setQtab(b.getAttribute("data-qtab"));
+      var first = S.visible.filter(function (i) { return inQueue(A.cards()[i]); })[0];
+      if (first != null) A.selectPipe(first); else A.renderQueue();
+      $("pipes").scrollTop = 0;
     }
 
     // ---- linked pairs: Name and Other names are decided together; the loose ones are asked about ----
@@ -266,7 +304,7 @@
         "<p>This page shows the <b>changes a research batch proposes</b> for the LNG carrier tracker's backend sheet. " +
         "Nothing here is in the sheet until it is pushed. Your job is to say yes or no to each change.</p>" +
         "<h4>what you see</h4><ul>" +
-        "<li><b>Left list:</b> the vessels with something to decide, each with its sheet row, yard and owner. Click one to open it.</li>" +
+        "<li><b>Left list:</b> the vessels with something to decide, each with its sheet row, yard and owner, on two tabs. <b>Suggestions</b>: changes to vessels already in the sheet, and the items with no vessel. <b>New</b>: vessels the sheet does not have yet, one new row each. Click one to open it.</li>" +
         "<li><b>Card:</b> that vessel's proposed changes, one per cell. Each shows the cell as it is <b>now</b>, the <b>proposed</b> value, and the source links that back it. " +
         "A mark on each link says what the automatic check found: <b>✓</b> the page loads and states this value for this vessel, <b>✗ load</b> it did not load, <b>✗ value</b> it loaded but does not state the value, " +
         "<b>page read</b> the researcher read it but no check tied it to this value, <b>unchecked</b> nothing was recorded.</li>" +
@@ -425,6 +463,7 @@
       help: help,
       info: info,
       slots: {
+        "queue-pane": '<div id="qtabs" class="tabs qtabs" role="tablist" aria-label="queue"></div>',
         "header-buttons": '<button id="sync" class="ghost" hidden>&#8635; sync backend</button>' +
           '<button id="push" class="ghost" hidden data-tip="write the accepted lines and suggestions to the live backend sheet, after you confirm the list">&#8682; push changes</button>'
       },
@@ -448,6 +487,15 @@
         $("sync").hidden = !St.caps.refresh;
         $("sync").dataset.tip = "pull the live sheet, rebuild, and settle what the backend already holds";
         $("push").hidden = !St.caps.push;
+        $("qtabs").addEventListener("click", onQtabClick);
+      },
+      // the queue lists one tab at a time; opening a card from the other tab (a link, a search hit) switches to it
+      renderQueue: function () { renderQtabs(); return false; },
+      queueShows: inQueue,
+      beforeSelect: function (p) {
+        if (!p || inQueue(p)) return false;
+        setQtab(qtabOf(p));
+        return true;
       },
 
       // ---- cards ----
