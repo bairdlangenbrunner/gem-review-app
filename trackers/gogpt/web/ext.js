@@ -224,11 +224,28 @@
       p.items.forEach(function (it) { if (it.status) ss.push(it.status); });
       return !ss.length || ss.some(isDev) ? NEW_DEV : NEW_OTHER;
     }
+    // the exception to the status filter (Baird 2026-12-10): a plant outside in development (operating, mothballed and so on) whose cards suggest a status change,
+    // a planned retirement or a retired year, or ask a question about one, is shown with in development, and so are all its other cards with their suggestions
+    var STATUS_CHANGE_COLS = ["Status", "Planned retire", "Retired year"];
+    function changesStatus(p) {
+      if (!p) return false;
+      var byLine = (p.lines || []).some(function (l) {
+        if (l.reverified) return false;
+        var pv = l.proposed_values || {}, cv = l.current || {};
+        return STATUS_CHANGE_COLS.some(function (c) {
+          var v = String(pv[c] == null ? "" : pv[c]).trim();
+          return v !== "" && statusKey(v) !== statusKey(cv[c]);
+        });
+      });
+      return byLine || (p.items || []).some(function (it) { return /^(status|planned retire|retired year)$/i.test(String(it.concern_type || "").trim()); });
+    }
+    function statusException(p) { return changesStatus(p) || siblings(p).some(function (s) { return changesStatus(s.card); }); }
     function statusOn(p, sel) {
       if (byProposal(p)) return sel.indexOf(newStatusOf(p)) >= 0;
       var ss = statusesOf(p);
       if (!ss.length) return !(sel.length === 1 && sel[0] === NO_COUNTRY);     // a card whose status the page does not know stays in view unless every box is unticked
-      return ss.some(function (s) { return sel.some(function (x) { return statusKey(x) === statusKey(s); }); });
+      if (ss.some(function (s) { return sel.some(function (x) { return statusKey(x) === statusKey(s); }); })) return true;
+      return sel.some(isDev) && !ss.some(isDev) && statusException(p);
     }
     // the status menu in the bar: an "in development" box that ticks its five statuses together, each with its live count, then "new (in-dev)".
     // Below a divider, the other statuses (operating, retired, cancelled and so on) sit under an "other statuses" box, then "new (other)" at the very bottom, all off by default
@@ -262,6 +279,7 @@
       var restOn = ch.rest.concat([NEW_OTHER]).filter(on).length;
       box.innerHTML = '<details class="cdrop"' + (open ? " open" : "") + '><summary>status' + (restOn ? ' <span class="n">+' + restOn + "</span>" : "") + '</summary><div class="cmenu"><button type="button" class="ctoggle">' + (!n || picked(sel).length === all.length ? "deselect all" : "select all") + "</button>" +
         group("dev", "in development", "announced, pre-construction, construction, shelved and shelved-inferred: the plants the update is about", ch.dev) +
+        '<div class="snote" style="padding:2px 8px 6px 24px;font-size:0.92em;opacity:0.8"><i>exceptions are made for operating units that have planned or actual status changes: those plants show here with all their suggestions</i></div>' +
         newBox(NEW_DEV, "new plants and new units this page proposes adding as in development (shelved included), or with no status given", "") +
         group("rest", "other statuses", "every status outside in development: operating, retired, cancelled and so on. Off by default, so the page stays on the plants the update is about", ch.rest).replace('class="check sgroup"', 'class="check sgroup ssep"') +
         newBox(NEW_OTHER, "new plants and new units this page proposes adding with a status outside in development, such as operating or retired. Off by default", "") + "</div></details>";

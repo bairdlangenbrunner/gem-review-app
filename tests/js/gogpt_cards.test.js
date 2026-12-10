@@ -738,3 +738,28 @@ test("a change in visible text keeps the change tag and no character note", func
     assert.doesNotMatch(html, /charnote/);
   });
 });
+
+test("an operating plant with a suggested status change, planned retirement or retired year shows with in development, with all its cards (Baird 2026-12-10)", function () {
+  var d = dataset();
+  d.plants[0].lines.push(line("L1", "L1:G1:status", {kind: "change", column: "Status", columns: ["Status", "Retired year"], current: {Status: "operating", "Retired year": ""},
+                                                     proposed_values: {Status: "retired", "Retired year": "2026"}}));
+  var P = page(d);
+  return P.booted.then(function () {
+    var A = P.app.api;
+    function shown() { return plain(A.S.visible.map(function (i) { return A.cards()[i].pid; })); }
+    assert.deepEqual(shown(), ["L1", "L1#add", "new:severn-barge-station", "L1#watch"]);   // the plant card and its watch card come along with in development
+    assert.match(P.$("f-status").innerHTML, /<i>exceptions are made for operating units that have planned or actual status changes/);
+    A.FS.status = ["operating"]; A.refilter(true);
+    assert.deepEqual(shown(), ["L1", "L1#watch"]);                                          // operating alone still shows it as before
+  });
+});
+
+test("a re-check that confirms an operating status is no exception", function () {
+  var d = dataset();
+  d.plants[0].lines.push(line("L1", "L1:G1:status", {kind: "match", reverified: true, column: "Status", current: {Status: "operating"}, proposed_values: {Status: "operating"}}));
+  var P = page(d);
+  return P.booted.then(function () {
+    var A = P.app.api;
+    assert.deepEqual(plain(A.S.visible.map(function (i) { return A.cards()[i].pid; })), ["L1#add", "new:severn-barge-station"]);
+  });
+});
