@@ -303,7 +303,7 @@ test("the page opens on the plants in development plus the new ones: an operatin
   return P.booted.then(function () {
     var A = P.app.api;
     function shown() { return plain(A.S.visible.map(function (i) { return A.cards()[i].pid; })); }
-    assert.deepEqual(plain(A.FS.status), ["announced", "pre-construction", "construction", "shelved", "shelved - inferred", "new (in-dev)"]);
+    assert.deepEqual(plain(A.FS.status), ["announced", "pre-construction", "construction", "shelved", "shelved - inferred", "new (in-dev)", "other statuses - priority"]);
     assert.deepEqual(shown(), ["L1#add", "new:severn-barge-station"]);         // the addition card proposes a unit with no in-development status, so it is new (in-dev)
     assert.doesNotMatch(P.$("active-filters").innerHTML, /status/);            // the default draws no chip
     assert.equal(P.$("f-active").hidden, true);                                // and no active filters button
@@ -311,7 +311,7 @@ test("the page opens on the plants in development plus the new ones: an operatin
     // ticking operating on under other statuses in the status menu brings the plant card and, with it, its watch card (it follows the plant's status)
     A.FS.status = A.defaults().status.concat(["operating"]); A.refilter(true); A.renderActive();
     assert.deepEqual(shown(), ["L1", "L1#add", "new:severn-barge-station", "L1#watch"]);
-    assert.match(P.$("active-filters").innerHTML, /status: in development, operating, new \(in-dev\)/);
+    assert.match(P.$("active-filters").innerHTML, /status: in development, operating, new \(in-dev\), other statuses - priority/);
     assert.equal(P.$("active-filters").hidden, true);                          // the chips stay folded until the button is clicked
     assert.equal(P.$("f-active").hidden, false);
     assert.match(P.$("f-active").textContent, /active filters \(1\)/);
@@ -383,35 +383,16 @@ test("a plant with no suggested changes: one flat card with a checked / hold for
   });
 });
 
-test("the country menu carries a grid of state buttons with a select all / deselect all button", function () {
+test("the country menu lists only countries: the states are picked in the state menu, with no state buttons under the countries", function () {
   var d = dataset();
   d.scope.states = ["Maryland", "Illinois"];
   d.plants.push({pid: "new:byron-wayne", plant_pid: "", card_kind: "watch", name: "Byron to Wayne", dir: "a", country: "United States", state: "Illinois", units: [], lines: [],
                  items: [item("new:byron-wayne", "il:plant:monitor-9", {monitor_kind: "new_to_tracker", status: "announced", capacity_mw: "550"})]});
   var P = page(d);
   return P.booted.then(function () {
-    var A = P.app.api, box = P.$("f-country");
-    function press(sel) {
-      var el = {classList: {contains: function () { return false; }}, getAttribute: function (a) { return a === "data-st" ? sel : null; }};
-      var btn = sel === "all" ? {classList: {contains: function (c) { return c === "stoggle"; }}, getAttribute: function () { return null; }} : el;
-      box.onclick({target: {closest: function () { return btn; }, classList: {contains: function () { return false; }}}, stopPropagation: function () {}});
-    }
-    var html = box.innerHTML;
-    assert.match(html, /class="ctoggle stoggle">deselect all</);                       // every state starts lit
-    assert.match(html, /class="sbtn on" data-st="Illinois"[^>]*>IL</);
-    assert.match(html, /class="sbtn on" data-st="Maryland"[^>]*>MD</);
-    press("Illinois");                                                                // untick Illinois: only Maryland stays
-    assert.deepEqual(plain(A.FS.state), ["Maryland"]);
-    html = box.innerHTML;
-    assert.match(html, /class="sbtn" data-st="Illinois"/);
-    assert.match(html, /class="sbtn on" data-st="Maryland"/);
-    assert.match(html, /class="ctoggle stoggle">select all</);
-    press("all");                                                                     // select all: no filter again
-    assert.deepEqual(plain(A.FS.state), []);
-    press("all");                                                                     // deselect all
-    assert.match(box.innerHTML, /class="sbtn" data-st="Maryland"/);
-    press("Illinois"); press("Maryland");                                             // both back on is the same as no filter
-    assert.deepEqual(plain(A.FS.state), []);
+    assert.doesNotMatch(P.$("f-country").innerHTML, /sgrid|sbtn|data-st=|stoggle/);
+    assert.match(P.$("f-state").innerHTML, /value="Illinois"[^>]*> IL - Illinois/);
+    assert.match(P.$("f-state").innerHTML, /value="Maryland"[^>]*> MD - Maryland/);
   });
 });
 
@@ -442,7 +423,59 @@ test("a plant in development not updated this cycle sits on to check with its su
   });
 });
 
-test("the plant type menu splits data centers and backup power from the other power plants", function () {
+test("a plant with suggestions stays on suggestions; its in-development units with nothing suggested get a units to check card, highlighted", function () {
+  var d = dataset(), L1 = d.plants[0];
+  var units = [{gem_unit_id: "G1", unit_name: "F701", status: "construction", last_updated: "2025-01-01"},
+               {gem_unit_id: "G2", unit_name: "F702", status: "construction", last_updated: "2025-01-01"},
+               {gem_unit_id: "G3", unit_name: "F703", status: "operating", last_updated: "2025-01-01"}];
+  L1.units = units;
+  var cl = checkedLine("L1#check"); cl.record_id = "checked:L1"; cl.check_units = ["G2"];
+  d.plants.splice(1, 0, {pid: "L1#check", plant_pid: "L1", check_of: "L1", card_kind: "plant", no_changes: true, name: L1.name, dir: "a",
+                         country: "United States", state: "Maryland", units: units.map(function (u) { return Object.assign({}, u); }), lines: [cl], items: []});
+  var P = page(d);
+  return P.booted.then(function () {
+    var A = P.app.api;
+    A.S.hideDone = false; A.renderQueue();
+    assert.match(P.$("qtabs").innerHTML, />to check <span class="n">1<\/span>/);
+    assert.match(P.$("qtabs").innerHTML, />suggestions <span class="n">1<\/span>/);
+    var html = showCard(P, "L1#check");
+    assert.match(html, /<tr class="due"><td>[^<]*F702/);
+    assert.match(html, /<tr class="other"><td>[^<]*F701/);                          // suggestions on the plant edits card
+    assert.match(html, /<b>units to check: nothing suggested for them<\/b>/);
+    assert.match(html, />plant edits &rarr;</);
+    assert.match(showCard(P, "L1"), />units to check &rarr;</);
+  });
+});
+
+function clickTab(P, tab) {
+  var btn = {getAttribute: function () { return tab; }};
+  var ev = {target: {closest: function (sel) { return /data-qtab/.test(sel) ? btn : null; }}};
+  (P.$("qtabs")._listeners.click || []).forEach(function (fn) { fn(ev); });
+}
+function clickTab(P, tab) {
+  var btn = {getAttribute: function () { return tab; }};
+  var ev = {target: {closest: function (sel) { return /data-qtab/.test(sel) ? btn : null; }}};
+  (P.$("qtabs")._listeners.click || []).forEach(function (fn) { fn(ev); });
+}
+test("an empty to check tab shows a note, not the card of the tab before", function () {
+  var P = page(dataset());
+  return P.booted.then(function () {
+    var A = P.app.api;
+    A.S.hideDone = false;
+    assert.match(showCard(P, "L1", true), /Brandywine power facility/);       // every status: Brandywine is operating
+    clickTab(P, "check");
+    assert.match(P.$("qtabs").innerHTML, /data-qtab="check" aria-selected="true"/);
+    var html = P.$("card").innerHTML;
+    assert.match(html, /Nothing to check/);
+    assert.match(html, /suggestions tab to the left/);
+    assert.doesNotMatch(html, /Brandywine power facility/);
+    assert.equal(A.S.pipe, -1);
+    clickTab(P, "suggestions");       // back: the first card opens again
+    assert.match(P.$("card").innerHTML, /Brandywine power facility/);
+  });
+});
+
+test("the plant type menu splits backup and emergency power from primary power", function () {
   var d = dataset();
   d.plants[2].lines[0].proposed_values = {"Backup Power": "yes"};        // Severn barge station: a backup fleet
   var P = page(d);
@@ -451,18 +484,59 @@ test("the plant type menu splits data centers and backup power from the other po
     A.FS.status = []; A.FS.decision = ""; A.refilter(true);
     var html = P.$("f-dc").innerHTML;
     assert.match(html, />plant type</);
-    assert.match(html, /value="dc" checked> data centers and backup power \(1 card\)/);
-    assert.match(html, /value="other" checked> other power plants \(3 cards\)/);
+    assert.match(html, /value="dc" checked> backup and emergency power \(1 card\)/);
+    assert.match(html, /value="other" checked> primary power \(3 cards\)/);
     var shown = function () { return A.S.visible.map(function (i) { return A.cards()[i].pid; }); };
     A.FS.dc = "dc"; A.refilter(true);
     assert.equal(shown().join(","), "new:severn-barge-station");
-    assert.match(P.$("active-filters").innerHTML, /plant type: data centers and backup power/);
+    assert.match(P.$("active-filters").innerHTML, /plant type: backup and emergency power/);
     assert.match(P.$("f-dc").innerHTML, /value="dc" checked>[\s\S]*value="other">/);
     A.FS.dc = "other"; A.refilter(true);
     assert.equal(shown().indexOf("new:severn-barge-station"), -1);
     assert.ok(shown().indexOf("L1") >= 0);
     A.FS.dc = "1"; A.refilter(true);                                       // an address from before the menu (dc=1) meant data centers only
     assert.equal(shown().join(","), "new:severn-barge-station");
+  });
+});
+
+test("a data center running its generators as non-emergency power counts as a power plant, and a plant with both kinds of unit is under both", function () {
+  var d = dataset();
+  d.plants[2].lines[0].proposed_values = {"Backup Power": "no"};         // prime power at a data center
+  d.plants[2].lines[0].checks = [39];
+  var P = page(d);
+  return P.booted.then(function () {
+    var A = P.app.api;
+    A.FS.status = []; A.FS.decision = ""; A.refilter(true);
+    var shown = function () { return A.S.visible.map(function (i) { return A.cards()[i].pid; }); };
+    assert.match(P.$("f-dc").innerHTML, /value="dc" checked> backup and emergency power \(0 cards\)/);
+    A.FS.dc = "other"; A.refilter(true);
+    assert.ok(shown().indexOf("new:severn-barge-station") >= 0);
+    var d2 = dataset();                                                   // the same plant with a backup fleet beside the prime units
+    d2.plants[2].lines[0].proposed_values = {"Backup Power": "no"};
+    d2.plants[2].lines[0].units = [{fields: {"Backup Power": "yes"}}];
+    var P2 = page(d2);
+    return P2.booted.then(function () {
+      var B = P2.app.api, shown2 = function () { return B.S.visible.map(function (i) { return B.cards()[i].pid; }); };
+      B.FS.status = []; B.FS.decision = ""; B.FS.dc = "dc"; B.refilter(true);
+      assert.equal(shown2().join(","), "new:severn-barge-station");
+      B.FS.dc = "other"; B.refilter(true);
+      assert.ok(shown2().indexOf("new:severn-barge-station") >= 0);
+    });
+  });
+});
+
+test("a plant with one backup unit beside blank units is under both plant types", function () {
+  var d = dataset();
+  d.plants[2].lines[0].proposed_values = {};
+  d.plants[2].units = [{gem_unit_id: "U1", backup: ""}, {gem_unit_id: "U2", backup: ""}, {gem_unit_id: "U3", backup: ""}, {gem_unit_id: "U4", backup: "yes"}];
+  var P = page(d);
+  return P.booted.then(function () {
+    var A = P.app.api;
+    A.FS.status = []; A.FS.decision = ""; A.FS.dc = "other"; A.refilter(true);
+    var shown = function () { return A.S.visible.map(function (i) { return A.cards()[i].pid; }); };
+    assert.ok(shown().indexOf("new:severn-barge-station") >= 0);
+    A.FS.dc = "dc"; A.refilter(true);
+    assert.ok(shown().indexOf("new:severn-barge-station") >= 0);
   });
 });
 
@@ -739,7 +813,19 @@ test("a change in visible text keeps the change tag and no character note", func
   });
 });
 
-test("an operating plant with a suggested status change, planned retirement or retired year shows with in development, with all its cards (Baird 2026-12-10)", function () {
+test("the header and the country menu count plants the same way: each plant once, under the same filters", function () {
+  var P = page(dataset());
+  return P.booted.then(function () {
+    var A = P.app.api;
+    A.FS.status = []; A.changed();                 // every status on; redraws the header and the menus
+    // four cards (Brandywine, new units at Brandywine, Brandywine watch, Severn barge station) are two plants
+    assert.match(P.$("scope").innerHTML, /<span class="nplants">2 plants<\/span>/);
+    var m = P.$("f-country").innerHTML.match(/> United States \((\d+)\)/);
+    assert.equal(m && m[1], "2");
+  });
+});
+
+test("an operating plant with a suggested status change, planned retirement or retired year shows under other statuses - priority, with all its cards (Baird 2026-12-10, its own box 2026-12-11)", function () {
   var d = dataset();
   d.plants[0].lines.push(line("L1", "L1:G1:status", {kind: "change", column: "Status", columns: ["Status", "Retired year"], current: {Status: "operating", "Retired year": ""},
                                                      proposed_values: {Status: "retired", "Retired year": "2026"}}));
@@ -748,9 +834,30 @@ test("an operating plant with a suggested status change, planned retirement or r
     var A = P.app.api;
     function shown() { return plain(A.S.visible.map(function (i) { return A.cards()[i].pid; })); }
     assert.deepEqual(shown(), ["L1", "L1#add", "new:severn-barge-station", "L1#watch"]);   // the plant card and its watch card come along with in development
-    assert.match(P.$("f-status").innerHTML, /<i>exceptions are made for operating units that have planned or actual status changes/);
+    var html = P.$("f-status").innerHTML, at = function (t) { return html.indexOf(t); };
+    assert.match(html, /<i>exceptions made for any unit that has planned or actual status changes found during research<\/i>/);
+    assert.ok(at("exceptions made") < at('value="other statuses - priority"') && at('value="other statuses - priority"') < at('data-group="rest"'));
+    assert.match(html, /value="other statuses - priority" checked> <b>other statuses - priority \(1\)<\/b>/);   // on by default, one plant
+    assert.match(html, /class="snote sprio">operating 1</);
     A.FS.status = ["operating"]; A.refilter(true);
     assert.deepEqual(shown(), ["L1", "L1#watch"]);                                          // operating alone still shows it as before
+    A.FS.status = ["announced", "pre-construction", "construction", "shelved", "shelved - inferred", "new (in-dev)"]; A.refilter(true);
+    assert.deepEqual(shown(), ["L1#add", "new:severn-barge-station"]);                      // the priority box unticked: the operating plant goes
+  });
+});
+
+test("an operating plant brought in by a status question says so in its head and links to the items tab (Baird 2026-12-11, Elwood)", function () {
+  var d = dataset();
+  d.plants[0].lines[0] = line("L1", "L1:G1:owner", {kind: "change", column: "Owner(s)", current: {"Owner(s)": "Old LLC [100%]"}, proposed_values: {"Owner(s)": "New LLC [100%]"}});
+  d.plants[0].items.push(qa({record_id: "L1:G1:qa-status-2", key: "a::L1:G1:qa-status-2", concern_type: "Status", question: "Are units 8 and 9 really retired?"}));
+  var P = page(d);
+  return P.booted.then(function () {
+    var A = P.app.api;
+    A.S.pipe = find(A, "L1"); A.renderCard();
+    var html = P.$("card").innerHTML;
+    assert.match(html, /<div class="cnote"><a href="#" data-tab="items"[^>]*><b>see 1 question about its status or retirement on the items tab/);
+    A.FS.status = []; A.refilter(true); A.S.pipe = find(A, "L1"); A.renderCard();
+    assert.doesNotMatch(P.$("card").innerHTML, /cnote/);              // every status on: no exception, no note
   });
 });
 
@@ -761,5 +868,19 @@ test("a re-check that confirms an operating status is no exception", function ()
   return P.booted.then(function () {
     var A = P.app.api;
     assert.deepEqual(plain(A.S.visible.map(function (i) { return A.cards()[i].pid; })), ["L1#add", "new:severn-barge-station"]);
+  });
+});
+
+test("a methods button sits next to guide (the shared how to) and opens the research steps for states and countries (Baird 2026-12-11)", function () {
+  var P = page(dataset());
+  return P.booted.then(function () {
+    var btn = P.$("research-btn");
+    assert.equal(typeof btn.onclick, "function");
+    assert.equal(P.$("info-btn").textContent, "guide");
+    btn.onclick();
+    var html = P.$("dialog").innerHTML;
+    assert.match(html, /<h3>how each state or country is researched<\/h3>/);
+    ["Start from the database", "Prove the sources open", "Collect every lead", "Research every plant", "Decide what is new", "Check, then build this page", "US states and countries"].forEach(function (h) { assert.match(html, new RegExp(h)); });
+    assert.doesNotMatch(html, /—|&mdash;|&rarr;/);       // plain notes: no em-dashes or arrows
   });
 });

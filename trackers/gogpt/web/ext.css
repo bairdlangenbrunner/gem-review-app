@@ -77,6 +77,8 @@ table.pair td { white-space: pre-wrap; }
 /* the status menu: a group box over its statuses */
 #f-status .sgroup { margin-top: 2px; }
 #f-status .schild { padding-left: 18px; }
+#f-status .snote { box-sizing: border-box; width: 0; min-width: 100%; white-space: normal; padding: 2px 8px 6px 18px; font-size: .92em; opacity: .8; }   /* wraps inside the width the checkboxes set, never widens the menu */
+#f-status .snote.sprio { padding-top: 0; padding-left: 26px; }   /* the priority box's plants by status, under the box */
 #f-status .ssep { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line, #ccc); }   /* divider between in development and everything below it */
 /* country, state and status read as one group: only the last visible one keeps the divider and its padding */
 #f-country:has(~ #f-state:not([hidden]), ~ #f-status:not([hidden])), #f-state:has(~ #f-status:not([hidden])) { border-right: 0; padding-right: 0; }
@@ -96,6 +98,8 @@ table.pair.units th:nth-child(4) { width: 7.5rem; } table.pair.units th:nth-chil
 table.pair.units td:nth-child(3), table.pair.units td:nth-child(4) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* a unit not in development (operating, retired, mothballed and so on) needs no bookkeeping, so its row is grayed out */
 table.pair.units tr.other td { color: var(--muted); opacity: .6; }
+/* the units in development not updated this cycle (check_units): the ones the reviewer sets Last Updated on */
+table.pair.units tr.due td { font-weight: 600; background: color-mix(in srgb, var(--accent, #d9a400) 14%, transparent); }
 .line .units-say { margin: 2px 0 6px; font-size: 13px; }
 /* the queue tabs above the plant list: suggestions | to check */
 .qtabs { margin: 0; padding: 6px 10px 0; flex: 0 0 auto; }
@@ -113,8 +117,7 @@ table.pair.units tr.other td { color: var(--muted); opacity: .6; }
 /* the plant type menu sits after the search bar: no divider of its own */
 #f-dc.ptype { border-right: 0; padding-right: 0; }
 
-/* the state grid under the country menu: lit buttons are ticked states, grayed ones are not */
-.cmenu .sgrid-head { display: flex; justify-content: space-between; align-items: center; margin: 8px 0 4px; padding-top: 6px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
-.cmenu .sgrid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; min-width: 15em; }
-.cmenu .sbtn { padding: 3px 0; font-size: 12px; border: 1px solid var(--line); border-radius: 4px; background: transparent; color: var(--muted); opacity: .55; cursor: pointer; }
-.cmenu .sbtn.on { opacity: 1; color: inherit; border-color: currentColor; font-weight: 600; }
+
+/* the link in a card head to the status questions on the items tab: a filled button so the researcher sees it (2026-12-11) */
+.card .cnote a.qbtn { display: inline-block; padding: 3px 10px; border-radius: 6px; background: var(--t-cont); color: var(--t-cont-ink); text-decoration: none; border: 1px solid var(--t-cont-ink); }
+.card .cnote a.qbtn:hover { filter: brightness(0.95); }

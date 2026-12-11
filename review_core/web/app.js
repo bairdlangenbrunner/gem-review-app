@@ -273,7 +273,8 @@
       var keepIn = S.visible.filter(function (i) { return !queueHides(i); });
       // the next card after the one just finished, else the first; none left shows the all-done note
       var after = keepIn.filter(function (i) { return i > S.pipe; });
-      S.pipe = after.length ? after[0] : keepIn.length ? keepIn[0] : S.hideDone ? -1 : S.visible.length ? S.visible[0] : -1;
+      // T.emptyOpen(): the tracker's open queue tab was picked and lists nothing, so no card shows, never one from another tab
+      S.pipe = after.length ? after[0] : keepIn.length ? keepIn[0] : S.hideDone || (T.emptyOpen && T.emptyOpen()) ? -1 : S.visible.length ? S.visible[0] : -1;
     }
     if (all[S.pipe] !== sel) { S.line = -1; S.tab = defaultTab(all[S.pipe]); S.igOpen = {}; }
     renderChips();
@@ -918,7 +919,7 @@
   function renderCard() {
     var card = $("card");
     if (S.panel && T.cardPanel) { card.innerHTML = T.cardPanel(S.panel); S.shown = []; return; }
-    if (S.pipe < 0) { card.innerHTML = '<div class="empty">' + (S.visible.length && S.hideDone ? "Every " + W.card + " in view is done. Turn off \u201chide done\u201d to see them." : "Nothing matches the filters.") + "</div>"; S.shown = []; return; }
+    if (S.pipe < 0) { card.innerHTML = '<div class="empty">' + (T.emptyNote && T.emptyNote() || (S.visible.length && S.hideDone ? "Every " + W.card + " in view is done. Turn off \u201chide done\u201d to see them." : "Nothing matches the filters.")) + "</div>"; S.shown = []; return; }
     var p = cards()[S.pipe], q = FS.q.trim().toLowerCase();
     var ctx = (T.cardContext ? T.cardContext(p) : [tierSummary(p)])
       .filter(Boolean).map(function (x) { return "<span>" + x + "</span>"; }).join("");
@@ -930,7 +931,7 @@
       '<a href="#" class="only" data-tab="all"' + tipAttrs("review everything on this " + W.card + ": every " + W.line + " (filters ignored) and every item") + '>' + esc(p.name || "(no name)") + "</a>" + copyBtn(p.name) +
       (sub ? '<span class="hseg">' + esc(sub) + "</span>" : "") + '</h2><div class="bulkbtns">' +
       (bulk == null ? bulkButtons(p) : bulk) +
-      '</div></div><div class="ctx">' + ctx + "</div>";
+      '</div></div><div class="ctx">' + ctx + "</div>" + (T.cardNote && T.cardNote(p) ? '<div class="cnote">' + T.cardNote(p) + "</div>" : "");   // T.cardNote: one line of its own under the context, above the tabs
     if (flat) {
       S.shown = [];
       h += '</div><div class="flatcard">';   // closes the card head first, so only the head pins
@@ -1513,6 +1514,15 @@
     if (tb && tb.tagName === "A") e.preventDefault();
     if (tb) {
       if (tb.getAttribute("data-tab") === "all") S.pin = S.pipe;   // deciding lines here must not drop the card from the queue
+      // a flat card (a plant to check, an addition) has no tabs: its items are already on the page, so a link to the items tab opens their groups and scrolls to them
+      if (tb.tagName === "A" && tb.getAttribute("data-tab") === "items" && !$("card").querySelector('button[role="tab"][data-tab="items"]')) {
+        var its = $("card").querySelector("section.items");
+        if (its) {
+          Array.prototype.forEach.call(its.querySelectorAll("details.igroup"), function (d) { d.open = true; S.igOpen[d.getAttribute("data-g")] = true; });
+          its.scrollIntoView({block: "start", behavior: "smooth"});
+        }
+        return;
+      }
       if (S.tab !== tb.getAttribute("data-tab")) { S.tab = tb.getAttribute("data-tab"); renderCard(); }
       return;
     }
