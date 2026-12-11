@@ -60,6 +60,12 @@ code { font-family: ui-monospace, Menlo, monospace; font-size: 14px; overflow-wr
 .who .cmenu button { text-align: left; border-color: transparent; background: none; }
 .who .cmenu button[aria-checked="true"] { font-weight: 600; background: color-mix(in srgb, var(--accent) 16%, var(--panel)); }
 .who .cmenu button:hover { border-color: var(--accent); }
+/* the header menus (decision log, help, display; Baird 2026-12-11): links in them read as rows like the buttons, a rule splits light / dark from the palettes */
+.who .cmenu a { display: flex; align-items: center; min-height: 32px; padding: 4px 12px; box-sizing: border-box; color: var(--ink); text-decoration: none; border: 1px solid transparent; border-radius: 6px; }
+.who .cmenu a:hover { border-color: var(--accent); }
+.who .cdrop .cmenu { left: auto; right: 0; }     /* the filter menus open rightward; the header ones sit at the right edge and open leftward */
+.who .cmenu hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 2px 0; }
+.who .cmenu button { color: var(--ink); }
 .banner { padding: 6px 12px; background: var(--t-low); color: var(--t-low-ink); }
 .sandbox-bar { display: flex; justify-content: center; align-items: center; gap: 6px; padding: 2px 12px; font-size: 11px; font-weight: 700; letter-spacing: .08em; background: var(--t-low); color: var(--t-low-ink); }
 .sandbox-q { display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; border-radius: 50%; border: 1px solid currentColor; font-size: 10px; letter-spacing: 0; cursor: help; }

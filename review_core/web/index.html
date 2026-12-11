@@ -14,16 +14,19 @@
   <span id="scope" class="scope"></span>
   <div class="who"><span id="whoami"></span>
     <span class="slot" data-slot="header-buttons"></span>
-    <details class="cdrop" id="theme-pick"><summary aria-label="color theme">theme</summary><div class="cmenu" role="menu">
+    <button id="export-btn" class="ghost parked" aria-label="download decisions" hidden>download decisions</button>
+    <button id="progress-btn" class="ghost parked" aria-label="progress">progress</button>
+    <details class="cdrop" id="help-pick"><summary aria-label="help">help</summary><div class="cmenu" role="menu">
+      <button type="button" id="info-btn" aria-label="how this works">how to</button>
+      <button type="button" id="help-btn" aria-label="keyboard shortcuts">keyboard shortcuts</button>
+      <a id="issues-link" href="https://docs.google.com/document/d/1nMKJwwSt1_7j6mY6CEX0vWjb0sybbIe8wMoIX4Gdel4/edit?tab=t.0" target="_blank" rel="noopener" data-tip="found a problem with the app? write it in the shared issues doc (opens in a new tab)">record issues ↗</a>
+    </div></details>
+    <details class="cdrop" id="theme-pick"><summary aria-label="display: color theme and light or dark">display</summary><div class="cmenu" role="menu">
+      <button type="button" id="theme" aria-label="toggle light / dark">&#9680; light / dark</button>
+      <hr>
       <button type="button" data-pal="">default</button><button type="button" data-pal="solarized">solarized</button><button type="button" data-pal="nord">nord</button>
       <button type="button" data-pal="gruvbox">gruvbox</button><button type="button" data-pal="dracula">dracula</button><button type="button" data-pal="sepia">sepia</button>
     </div></details>
-    <button id="theme" class="ghost" aria-label="toggle light / dark">&#9680;</button>
-    <button id="export-btn" class="ghost parked" aria-label="download decisions" hidden>download decisions</button>
-    <button id="progress-btn" class="ghost parked" aria-label="progress">progress</button>
-    <button id="info-btn" class="ghost" aria-label="how this works">how to</button>
-    <a id="issues-link" class="ghost" href="https://docs.google.com/document/d/1nMKJwwSt1_7j6mY6CEX0vWjb0sybbIe8wMoIX4Gdel4/edit?tab=t.0" target="_blank" rel="noopener" data-tip="found a problem with the app? write it in the shared issues doc (opens in a new tab)">record issues</a>
-    <button id="help-btn" class="ghost" aria-label="keyboard shortcuts">?</button>
   </div>
 </header>
 

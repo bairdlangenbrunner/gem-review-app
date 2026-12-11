@@ -1228,10 +1228,9 @@
         "<ul>" +
         "<li><b>Undo:</b> click the pressed button again, or press <kbd>u</kbd>. Nothing is deleted; the log just records the undo.</li>" +
         "<li>A grayed change is already decided or held. A bright change still needs you.</li>" +
-        "<li><b>theme</b> and the half-circle button change the page's colors.</li>" +
-        "<li><b>methods</b>, next to guide, says how each state or country was researched before it reached this page.</li>" +
-        "<li><b>record issues</b> opens the shared doc for problems with the page itself.</li>" +
-        "<li>Press <kbd>?</kbd> for the keyboard shortcuts.</li>" +
+        "<li><b>decision log</b> at the top pushes your new calls to the shared log and opens the log.</li>" +
+        "<li><b>help</b> holds this guide, <b>methods</b> (how each state or country was researched before it reached this page), the keyboard shortcuts (or press <kbd>?</kbd>) and <b>record issues</b>, the shared doc for problems with the page itself.</li>" +
+        "<li><b>display</b> switches light and dark and changes the page's colors.</li>" +
         "</ul>";
     }
 
@@ -1349,7 +1348,7 @@
       routeEmpty: "all",         // every status (or country, state) ticked is written as "all" in the address, since the status default is not empty
 
       slots: {
-        "header-buttons": '<button type="button" id="research-btn" class="ghost" data-after="info-btn" aria-label="how each state or country is researched"' +
+        "header-buttons": '<button type="button" id="research-btn" data-after="info-btn" aria-label="how each state or country is researched"' +
           ' data-tip="how each state or country on this page was researched before its suggestions got here">methods</button>',
         "queue-pane": '<div id="qtabs" class="tabs qtabs" role="tablist" aria-label="queue"></div><div id="qsubs" class="tabs qtabs qsubs" role="tablist" aria-label="new" hidden></div>',
         "filters": '<span id="f-country" class="countries" role="group" aria-label="country" hidden></span><span id="f-state" class="countries" role="group" aria-label="state" hidden></span><span id="f-status" class="countries" role="group" aria-label="status" hidden></span>' +

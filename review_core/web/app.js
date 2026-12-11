@@ -177,7 +177,7 @@
   }
 
   // ---- theme ----
-  // theme = a palette (the "theme" menu in the header, drawn like the filter menus; "" = the default look) x a mode (light / dark button; unset = follow the system).
+  // theme = a palette (the "display" menu in the header, drawn like the filter menus; "" = the default look) x a mode (the light / dark row at the top of that menu; unset = follow the system).
   function initTheme() {
     var root = document.documentElement, pick = $("theme-pick"), mq = matchMedia("(prefers-color-scheme: dark)");
     var opts = Array.prototype.slice.call(pick.querySelectorAll("[data-pal]"));
@@ -324,8 +324,10 @@
   }
   // a click outside an open dropdown (a filter menu, the theme menu) closes it
   function closeDrops(e) {
+    // a header menu (decision log, help, display) also closes once one of its items is used
+    var used = e.target.closest && e.target.closest(".who .cmenu button, .who .cmenu a");
     Array.prototype.forEach.call(document.querySelectorAll(".filters details.cdrop, .who details.cdrop"), function (d) {
-      if (d.open && !d.contains(e.target)) d.open = false;
+      if (d.open && (!d.contains(e.target) || (used && d.contains(used)))) d.open = false;
     });
   }
   // everyone with a live decision in this dataset
@@ -1419,7 +1421,7 @@
   function savedWhere() {
     if (STATIC && (window.REVIEW_STATIC || {}).sandbox) return " on this testing page only. They are never added to any batch's log, so try anything";
     return STATIC ? (Store.status && Store.status().state === "synced" ?
-      " on this page, where the sender reads it back. <b>push to log</b> in the top bar asks for your new calls to be added to the batch's log" :
+      " on this page, where the sender reads it back. <b>push my calls to the log</b> in the <b>decision log</b> menu at the top asks for your new calls to be added to the batch's log" :
       " kept in this browser. Click <b>download decisions</b> in the top bar when you are done (or any time) and send the file back; the calls are then added to the batch's log") :
       " in the batch's staging folder";
   }
@@ -1814,24 +1816,24 @@
         }, function (e) { toast(e && e.message ? e.message : "download failed"); });
       };
       var SANDBOX = !!(window.REVIEW_STATIC || {}).sandbox;   // a testing page: calls stay on this page and never reach a decision log
-      if (synced && Store.requestPush && !SANDBOX && !$("ledger-btn")) {
-        var pb = document.createElement("button");
-        pb.id = "ledger-btn"; pb.type = "button"; pb.className = "ghost"; pb.textContent = "push to log";
-        pb.dataset.tip = "ask Claude to add your calls that are not in the log yet; calls already logged or already pushed are left out. When a Claude session is watching this page it is woken at once (a comment sent to Claude) and asks whether to push the accepts to the tracker; otherwise it finds the request on its next check. Nothing is written to the tracker without a yes";
+      if (synced && Store.requestPush && !SANDBOX && !$("ledger-pick")) {
+        // one "decision log" menu (Baird 2026-12-11): push your new calls to the log, and open the log
         var ledgerUrl = (window.REVIEW_STATIC || {}).ledger_url;
+        var lp = document.createElement("details");
+        lp.id = "ledger-pick"; lp.className = "cdrop";
+        lp.innerHTML = '<summary aria-label="decision log">decision log</summary><div class="cmenu" role="menu">' +
+          '<button type="button" id="ledger-btn">push my calls to the log</button>' +
+          (ledgerUrl ? '<a id="ledger-link" href="' + esc(ledgerUrl) + '" target="_blank" rel="noopener">open the log ↗</a>' : "") + "</div>";
+        var pb = lp.querySelector("#ledger-btn");
+        pb.dataset.tip = "ask Claude to add your calls that are not in the log yet; calls already logged or already pushed are left out. When a Claude session is watching this page it is woken at once (a comment sent to Claude) and asks whether to push the accepts to the tracker; otherwise it finds the request on its next check. Nothing is written to the tracker without a yes";
         pb.onclick = function () {
-          Promise.resolve(Store.requestPush(pb)).then(function (r) {
+          lp.open = false;
+          Promise.resolve(Store.requestPush(lp.querySelector("summary"))).then(function (r) {   // the comment anchors on the menu's label, which stays on screen
             toast("push to log requested: " + r.count + " new call" + (r.count === 1 ? "" : "s") + " not yet in the log" +
               (r.sent ? "; Claude was told and will ask about the sheet push" : "; a watching Claude session picks it up on its next check"));
           }, function (e) { toast(e && e.message ? e.message : "the request did not go through"); });
         };
-        ex.parentNode.insertBefore(pb, ex.nextSibling);
-        // the log's link sits beside the button: a tip closes when the pointer leaves its control, so a link inside one could not be reached
-        if (ledgerUrl) {
-          var la = document.createElement("a");
-          la.id = "ledger-link"; la.className = "ghost"; la.href = ledgerUrl; la.target = "_blank"; la.rel = "noopener"; la.textContent = "open the log ↗";
-          pb.parentNode.insertBefore(la, pb.nextSibling);
-        }
+        ex.parentNode.insertBefore(lp, ex.nextSibling);
       }
       var st = Store.status ? Store.status() : {state: "local"};
       if (st.state === "error") { STICKY = st.message; banner(); }
