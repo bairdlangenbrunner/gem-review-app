@@ -1589,13 +1589,6 @@
         if (l.kind === "new_row") return newRowBody(l);
         if (l.kind === "checked") return checkedBody(l);
         var h = verrBox(l) + A.pairTable(editValueRows(l) + siblingRow(l) + A.refRow(l));
-        var facts = [];
-        if (l.column === "Status") {
-          if ((l.publishers || 0) < 2) facts.push(chip("single source", "single", "fewer than two independent publishers: a status change is green only with two or more. One source makes it yellow"));
-          else facts.push(chip(l.publishers + " publishers"));
-        }
-        if (l.independent) facts.push(chip("second source", "ok", "a second independent source was recorded for this value"));
-        h += facts.length ? '<div class="facts">' + facts.join(" ") + "</div>" : "";
         return h + (l.location ? locationBlock(l.location) : "");
       },
       lineChips: function (l, base) {
