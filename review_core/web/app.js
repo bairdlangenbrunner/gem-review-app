@@ -1515,7 +1515,7 @@
     if (tb) {
       if (tb.getAttribute("data-tab") === "all") S.pin = S.pipe;   // deciding lines here must not drop the card from the queue
       // a flat card (a plant to check, an addition) has no tabs: its items are already on the page, so a link to the items tab opens their groups and scrolls to them
-      if (tb.tagName === "A" && tb.getAttribute("data-tab") === "items" && !$("card").querySelector('button[role="tab"][data-tab="items"]')) {
+      if (tb.tagName === "A" && tb.getAttribute("data-tab") === "items" && !$("card").querySelector(".tabs")) {
         var its = $("card").querySelector("section.items");
         if (its) {
           Array.prototype.forEach.call(its.querySelectorAll("details.igroup"), function (d) { d.open = true; S.igOpen[d.getAttribute("data-g")] = true; });
