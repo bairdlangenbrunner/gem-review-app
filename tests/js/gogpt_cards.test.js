@@ -563,7 +563,7 @@ test("a new plant with blank units beside a backup unit is under both plant type
   });
 });
 
-test("the status question button on a tabbed card opens the folded tabs on items; on a flat card it stays put and opens the item groups", function () {
+test("the status question button on a tabbed card gives the fold notice, then Show anyway opens the tabs on items; on a flat card it stays put and opens the item groups", function () {
   var P = page(dataset());
   return P.booted.then(function () {
     var A = P.app.api;
@@ -575,8 +575,14 @@ test("the status question button on a tabbed card opens the folded tabs on items
       return P.$("card").innerHTML;
     }
     var html = clickLink("items");
+    assert.match(P.$("dialog").innerHTML, /regular update, though some exceptions can apply when planned or actual status changes are found during research/);
+    P.$("dlg-close").onclick();                                         // "OK, I understand": still folded on major
+    assert.equal(A.S.tab, "major");
+    assert.equal(A.S.moreTabs, false);
+    clickLink("items"); P.$("dlg-show").onclick();                      // "Show anyway": the tabs open on items
+    html = P.$("card").innerHTML;
     assert.equal(A.S.tab, "items");
-    assert.equal(A.S.moreTabs, true);                                   // as "Show anyway" does
+    assert.equal(A.S.moreTabs, true);
     assert.match(html, /role="tab" data-tab="items" aria-selected="true"/);
     assert.match(html, /role="tab" data-tab="minor"/);
     A.S.pipe = find(A, "new:severn-barge-station"); A.S.tab = "major"; A.renderCard();   // an addition card has no tabs

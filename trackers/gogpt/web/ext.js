@@ -1740,7 +1740,7 @@
       // an addition or watch card, or a plant with no suggested changes, has no tabs: its rows, then its items, on one page
       flatCard: function (p) { return cardKind(p) !== "plant" || noChanges(p); },
       collapseTabs: true,      // a plant card shows its major changes tab; + opens minor changes, items and everything
-      tabFoldNotice: "NOTE: These minor and additional changes are not an expected part of the regular update.",
+      tabFoldNotice: "NOTE: These minor and additional changes are not an expected part of the regular update, though some exceptions can apply when planned or actual status changes are found during research.",
       bulkButtons: chromeButton,     // no bulk accept: every change is decided one at a time; the one button copies the accepted changes for Claude in Chrome
       cardPanel: function (name) { return name === "closeout" ? closeoutHtml() : ""; },
       onCardClick: function (e) {

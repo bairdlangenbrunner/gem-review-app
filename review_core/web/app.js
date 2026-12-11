@@ -1009,6 +1009,16 @@
     var el = S.line >= 0 && $("line-" + S.line);
     if (el) el.classList.add("cur");
   }
+  // T.tabFoldNotice: a word before the folded tabs open (GOGPT: what is on them is beyond the update research). "OK, I understand" leaves them folded; "Show anyway" runs show
+  function foldNotice(show) {
+    if (!T.tabFoldNotice) return show();
+    var dlg = $("dialog");
+    dlg.setAttribute("data-kind", "notice");
+    dlg.innerHTML = "<p>" + esc(T.tabFoldNotice) + '</p><div class="actions"><button type="button" class="dlg-alt" id="dlg-show">Show anyway</button><button type="button" class="dlg-ok" id="dlg-close">OK, I understand</button></div>';
+    $("dlg-close").onclick = function () { dlg.close(); };
+    $("dlg-show").onclick = function () { dlg.close(); show(); };
+    dlg.showModal();
+  }
   function setLine(i, noScroll) {
     var prev = S.line >= 0 && $("line-" + S.line);
     if (prev) prev.classList.remove("cur");
@@ -1499,15 +1509,7 @@
         if (!S.moreTabs) S.tab = "major";
         renderCard();
       }
-      // T.tabFoldNotice: a word before the tabs open (GOGPT: what is on them is beyond the update research). "OK, I understand" leaves them folded; "Show anyway" opens them
-      if (opening && T.tabFoldNotice) {
-        var dlg = $("dialog");
-        dlg.setAttribute("data-kind", "notice");
-        dlg.innerHTML = "<p>" + esc(T.tabFoldNotice) + '</p><div class="actions"><button type="button" class="dlg-alt" id="dlg-show">Show anyway</button><button type="button" class="dlg-ok" id="dlg-close">OK, I understand</button></div>';
-        $("dlg-close").onclick = function () { dlg.close(); };
-        $("dlg-show").onclick = function () { dlg.close(); foldTabs(); };
-        dlg.showModal();
-      } else foldTabs();
+      if (opening) foldNotice(foldTabs); else foldTabs();
       return;
     }
     var tb = e.target.closest("[data-tab]");
@@ -1524,9 +1526,13 @@
         }
         return;
       }
-      // a link in the card (the status question button, the name) opens the tabs folded behind the +, as "Show anyway" does: the reviewer asked for what is there
-      if (tb.tagName === "A" && T.collapseTabs && tb.getAttribute("data-tab") !== "major") S.moreTabs = true;
-      if (S.tab !== tb.getAttribute("data-tab")) { S.tab = tb.getAttribute("data-tab"); renderCard(); }
+      // a link in the card (the status question button, the name) to a tab folded behind the + gives the same notice the + does: "Show anyway" opens the tabs on that tab, "OK, I understand" leaves them folded
+      var to = tb.getAttribute("data-tab");
+      if (tb.tagName === "A" && T.collapseTabs && !S.moreTabs && to !== "major") {
+        foldNotice(function () { S.moreTabs = true; S.tab = to; renderCard(); });
+        return;
+      }
+      if (S.tab !== to) { S.tab = to; renderCard(); }
       return;
     }
     var sb = e.target.closest("button[data-suggest]");
