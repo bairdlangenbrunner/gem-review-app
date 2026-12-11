@@ -1823,7 +1823,7 @@
         // the log's link sits beside the button: a tip closes when the pointer leaves its control, so a link inside one could not be reached
         if (ledgerUrl) {
           var la = document.createElement("a");
-          la.id = "ledger-link"; la.href = ledgerUrl; la.target = "_blank"; la.rel = "noopener"; la.textContent = "open the log ↗";
+          la.id = "ledger-link"; la.className = "ghost"; la.href = ledgerUrl; la.target = "_blank"; la.rel = "noopener"; la.textContent = "open the log ↗";
           pb.parentNode.insertBefore(la, pb.nextSibling);
         }
       }

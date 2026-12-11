@@ -664,17 +664,17 @@ button.copybtn:hover, button.copybtn:focus-visible { opacity: 1; color: var(--ac
 .localpath { color: var(--muted, #888); background: var(--chip, rgba(128,128,128,.12)); border-radius: 3px; padding: 0 3px; text-decoration: underline dotted; cursor: help; }
 
 /* every clickable control looks like a button (Baird 2026-12-11): the header's ghost buttons and links, the filter bar's more filters, active filters and reset,
-   the bulk buttons, the in-page links that open a tab or a card (a.only, href="#"), and the notes toggles on a line or an item. Copy buttons and source links stay as they are */
-button.ghost:not(.copybtn):not([data-copy]), a.ghost, .fbtns button, a.only, a[href="#"], .line details > summary, .item details > summary {
+   the bulk buttons, the in-page links that open a tab or a card (a.only, href="#"), the log link. The notes toggles and the project db and wiki links stay plain links (Baird 2026-12-11). Copy buttons and source links stay as they are */
+button.ghost:not(.copybtn):not([data-copy]), a.ghost, .fbtns button, a.only, a[href="#"] {
   display: inline-flex; align-items: center; gap: 4px; width: fit-content; min-height: 28px; box-sizing: border-box; padding: 2px 10px;
   font-size: 13px; line-height: 1.3; color: var(--muted); text-decoration: none; cursor: pointer;
   background: color-mix(in srgb, var(--muted) 12%, var(--panel)); border: 1px solid color-mix(in srgb, var(--muted) 28%, var(--line)); border-radius: 6px;
 }
-button.ghost:not(.copybtn):not([data-copy]):hover, a.ghost:hover, .fbtns button:hover, a.only:hover, a[href="#"]:hover, .line details > summary:hover, .item details > summary:hover {
+button.ghost:not(.copybtn):not([data-copy]):hover, a.ghost:hover, .fbtns button:hover, a.only:hover, a[href="#"]:hover {
   color: var(--ink); border-color: var(--muted); background: color-mix(in srgb, var(--muted) 20%, var(--panel)); text-decoration: none;
 }
 .fbtns { gap: 6px; }
-.fbtns button[aria-expanded="true"], .line details[open] > summary, .item details[open] > summary { color: var(--ink); border-color: var(--accent); text-decoration: none; }
+.fbtns button[aria-expanded="true"] { color: var(--ink); border-color: var(--accent); text-decoration: none; }
 .who { gap: 6px; }
 button.ghost[hidden], a.ghost[hidden], .fbtns button[hidden], a[hidden] { display: none !important; }
 .card h2 a.only { font-size: 17px; font-weight: 600; color: var(--ink); }      /* the plant name opens the everything tab: a button, at heading size */
