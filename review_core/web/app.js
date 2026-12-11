@@ -2100,7 +2100,7 @@
     renderActive: renderActive, syncControls: syncControls, setLine: setLine, selectPipe: selectPipe, writeRoute: writeRoute, applyRoute: applyRoute,
     applySaved: applySaved, notYet: notYet, facetSelect: facetSelect, fitSelect: fitSelect, facetCounts: facetCounts, match: match, uniq: uniq, defaults: defaults,
     isItemKind: isItemKind, itemsInView: itemsInView, kindLabel: kindLabel, callText: callText, itemHead: itemHead, plural: plural,
-    settled: settled, grayed: grayed, counted: counted, isOpen: isOpen, defaultTab: defaultTab, decisionText: decisionText, pipeMatches: pipeMatches,
+    settled: settled, grayed: grayed, counted: counted, isOpen: isOpen, queueHides: queueHides, defaultTab: defaultTab, decisionText: decisionText, pipeMatches: pipeMatches,
     save: save, undoCurrent: undoCurrent, undoLast: undoLast, commit: commit, only: only, filterOnly: filterOnly, showBulkFiltered: showBulkFiltered, lineName: lineName, noteOf: noteOf, noteBox: noteBox, dropNoteSave: dropNoteSave, setStat: setStat,
     nextUndecided: nextUndecided, decideCurrent: decideCurrent, lineActions: lineActions, routeHash: routeHash, openSuggest: openSuggest, reload: function (data) { reload(data); },
     get STICKY() { return STICKY; }, setSticky: function (msg) { STICKY = msg || ""; banner(); }

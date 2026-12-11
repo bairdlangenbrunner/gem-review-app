@@ -479,10 +479,12 @@
           t[1] + ' <span class="n">' + k.n + "</span></button>";
       }).join("");
     }
-    function firstInQueue() { return S.visible.filter(function (i) { return inQueue(plants()[i]); })[0]; }
+    // the first card the open tab lists: a card the list leaves out (hide done: every row on it decided) is never opened from a tab, so a tab that counts 0 shows its note (Baird 2026-12-11)
+    function firstInQueue() { return S.visible.filter(function (i) { return inQueue(plants()[i]) && !A.queueHides(i); })[0]; }
     function onQtabClick(e) {
       var b = e.target.closest("button[data-qtab]");
-      if (!b || b.getAttribute("data-qtab") === QTAB) return;
+      if (!b) return;
+      if (b.getAttribute("data-qtab") === QTAB && (A.S.pipe < 0 || !A.queueHides(A.S.pipe))) return;    // the open tab clicked again: only when its open card is one the list leaves out
       setQtab(b.getAttribute("data-qtab"));
       // an empty sub-tab gives way to the other one when that has cards
       if (QTAB === "new" && firstInQueue() == null) { setNewSub(NEWSUB === "rows" ? "leads" : "rows"); if (firstInQueue() == null) setNewSub("rows"); }
@@ -493,7 +495,8 @@
     }
     function onQsubClick(e) {
       var b = e.target.closest("button[data-qsub]");
-      if (!b || b.getAttribute("data-qsub") === NEWSUB) return;
+      if (!b) return;
+      if (b.getAttribute("data-qsub") === NEWSUB && (A.S.pipe < 0 || !A.queueHides(A.S.pipe))) return;
       setNewSub(b.getAttribute("data-qsub"));
       var first = firstInQueue();
       if (first != null) A.selectPipe(first);

@@ -591,6 +591,25 @@ test("the status question button on a tabbed card gives the fold notice, then Sh
   });
 });
 
+test("with hide done on, a new plant whose row is decided is not opened from its sub-tab: a sub-tab that counts 0 shows its note, even clicked again", function () {
+  var d = dataset();
+  var sev = d.plants[2];                                                // Severn barge station: its one row decided, an open question left
+  sev.lines[0].reviewed = true; sev.lines[0].decision = "accept";
+  sev.items = [item(sev.pid, "us-md:new:qa-1", {kind: "concern", concern_type: "owner"})];
+  var P = page(d);
+  return P.booted.then(function () {
+    var A = P.app.api;
+    A.S.hideDone = true; A.FS.status = []; A.FS.decision = ""; A.refilter(true);
+    function clickSub(v) {
+      var ev = {target: {closest: function (q) { return q === "button[data-qsub]" ? {getAttribute: function () { return v; }} : null; }}};
+      (P.$("qsubs")._listeners.click || []).forEach(function (fn) { fn(ev); });
+    }
+    A.S.pipe = find(A, "new:severn-barge-station"); A.renderQueue(); A.renderCard();   // left open, as right after its row was decided
+    clickSub("rows");                                                   // the sub-tab already open, clicked again
+    assert.notEqual(A.cards()[A.S.pipe] && A.cards()[A.S.pipe].pid, "new:severn-barge-station");
+  });
+});
+
 test("a no-change plant already checked in the database this cycle loads grayed out as checked, and hide done drops it", function () {
   var d = withNoChangePlant(dataset());
   d.plants[1].units[0].last_updated = "2026-10-01";
