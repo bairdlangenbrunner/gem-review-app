@@ -540,6 +540,51 @@ test("a plant with one backup unit beside blank units is under both plant types"
   });
 });
 
+test("a new plant with blank units beside a backup unit is under both plant types; a tracked unit edited to backup no longer counts as primary", function () {
+  var d = dataset();
+  d.plants[2].lines[0].proposed_values = {};
+  d.plants[2].lines[0].units = [{fields: {}}, {fields: {}}, {fields: {"Backup Power": "yes"}}];
+  var P = page(d);
+  return P.booted.then(function () {
+    var A = P.app.api, shown = function () { return A.S.visible.map(function (i) { return A.cards()[i].pid; }); };
+    A.FS.status = []; A.FS.decision = ""; A.FS.dc = "other"; A.refilter(true);
+    assert.ok(shown().indexOf("new:severn-barge-station") >= 0);
+    var d2 = dataset();                                                   // L1's one unit, blank in the export, is proposed as backup
+    d2.plants[0].units = [{gem_unit_id: "G1", unit_name: "F701", status: "operating", backup: ""}];
+    d2.plants[0].lines[0] = line("L1", "L1:G1:backup", {kind: "change", column: "Backup Power", gem_unit_id: "G1", current: {"Backup Power": ""}, proposed_values: {"Backup Power": "yes"}});
+    var P2 = page(d2);
+    return P2.booted.then(function () {
+      var B = P2.app.api, shown2 = function () { return B.S.visible.map(function (i) { return B.cards()[i].pid; }); };
+      B.FS.status = []; B.FS.decision = ""; B.FS.dc = "other"; B.refilter(true);
+      assert.equal(shown2().indexOf("L1"), -1);
+      B.FS.dc = "dc"; B.refilter(true);
+      assert.ok(shown2().indexOf("L1") >= 0);
+    });
+  });
+});
+
+test("the status question button on a tabbed card opens the folded tabs on items; on a flat card it stays put and opens the item groups", function () {
+  var P = page(dataset());
+  return P.booted.then(function () {
+    var A = P.app.api;
+    showCard(P, "L1");
+    function clickLink(tab) {
+      var a = {getAttribute: function () { return tab; }, tagName: "A"};
+      var ev = {target: {closest: function (q) { return q === "[data-tab]" ? a : null; }}, preventDefault: function () {}};
+      (P.$("card")._listeners.click || []).forEach(function (fn) { fn(ev); });
+      return P.$("card").innerHTML;
+    }
+    var html = clickLink("items");
+    assert.equal(A.S.tab, "items");
+    assert.equal(A.S.moreTabs, true);                                   // as "Show anyway" does
+    assert.match(html, /role="tab" data-tab="items" aria-selected="true"/);
+    assert.match(html, /role="tab" data-tab="minor"/);
+    A.S.pipe = find(A, "new:severn-barge-station"); A.S.tab = "major"; A.renderCard();   // an addition card has no tabs
+    clickLink("items");
+    assert.equal(A.S.tab, "major");
+  });
+});
+
 test("a no-change plant already checked in the database this cycle loads grayed out as checked, and hide done drops it", function () {
   var d = withNoChangePlant(dataset());
   d.plants[1].units[0].last_updated = "2026-10-01";

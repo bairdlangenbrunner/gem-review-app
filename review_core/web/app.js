@@ -1515,7 +1515,8 @@
     if (tb) {
       if (tb.getAttribute("data-tab") === "all") S.pin = S.pipe;   // deciding lines here must not drop the card from the queue
       // a flat card (a plant to check, an addition) has no tabs: its items are already on the page, so a link to the items tab opens their groups and scrolls to them
-      if (tb.tagName === "A" && tb.getAttribute("data-tab") === "items" && !$("card").querySelector(".tabs")) {
+      var here = S.pipe >= 0 && cards()[S.pipe];
+      if (tb.tagName === "A" && tb.getAttribute("data-tab") === "items" && here && T.flatCard && T.flatCard(here)) {
         var its = $("card").querySelector("section.items");
         if (its) {
           Array.prototype.forEach.call(its.querySelectorAll("details.igroup"), function (d) { d.open = true; S.igOpen[d.getAttribute("data-g")] = true; });
@@ -1523,6 +1524,8 @@
         }
         return;
       }
+      // a link in the card (the status question button, the name) opens the tabs folded behind the +, as "Show anyway" does: the reviewer asked for what is there
+      if (tb.tagName === "A" && T.collapseTabs && tb.getAttribute("data-tab") !== "major") S.moreTabs = true;
       if (S.tab !== tb.getAttribute("data-tab")) { S.tab = tb.getAttribute("data-tab"); renderCard(); }
       return;
     }

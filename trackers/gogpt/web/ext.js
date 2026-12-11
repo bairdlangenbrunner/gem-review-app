@@ -373,11 +373,24 @@
     function backupSides(p) {
       if (bkFor !== D()) {
         bkFor = D(); bkSet = {};
+        // m.rest: a unit that ends up not marked "yes" (blank or "no"), so the plant also runs as a main supply.
+        // Each tracked unit's value is the export's, unless an edit on any of the plant's cards proposes one for that unit;
+        // a new plant's or new unit's rows count as they are proposed (Dan 2026-12-11: a backup unit beside blank units dropped the plant from primary power)
+        var eff = {};
         plants().forEach(function (q) {
-          var m = bkSet[plantId(q) || q.pid] = bkSet[plantId(q) || q.pid] || {};
-          q.lines.concat(q.items).forEach(function (o) { backupMarks(o).forEach(function (v) { if (v) m[v] = true; }); });
-          (q.units || []).forEach(function (u) { var v = yesNo(u.backup); if (v) m[v] = true; if (v !== "yes") m.rest = true; });
+          var id = plantId(q) || q.pid, m = bkSet[id] = bkSet[id] || {}, e = eff[id] = eff[id] || {};
+          (q.units || []).forEach(function (u) { var v = yesNo(u.backup); if (v) m[v] = true; if (u.gem_unit_id && !(u.gem_unit_id in e)) e[u.gem_unit_id] = v; });
         });
+        plants().forEach(function (q) {
+          var id = plantId(q) || q.pid, m = bkSet[id], e = eff[id];
+          q.lines.concat(q.items).forEach(function (o) {
+            backupMarks(o).forEach(function (v) { if (v) m[v] = true; });
+            var v = yesNo((o.proposed_values || {})["Backup Power"]);
+            if (v && o.gem_unit_id && o.gem_unit_id in e) e[o.gem_unit_id] = v;
+            (o.units || []).forEach(function (u) { if (yesNo((u.fields || {})["Backup Power"]) !== "yes") m.rest = true; });
+          });
+        });
+        Object.keys(eff).forEach(function (id) { var e = eff[id]; if (Object.keys(e).some(function (k) { return e[k] !== "yes"; })) bkSet[id].rest = true; });
       }
       var m = bkSet[plantId(p) || p.pid] || {};
       // a unit with Backup Power blank is a regular unit, so a backup unit beside blank or "no" units puts the plant under both (Dan 2026-12-11: such a plant dropped out of primary power)
@@ -1713,8 +1726,8 @@
             addCount(c, " and ", "proposed unit");
           return '<a href="#" data-card="' + s.index + '"' + tipAttrs(s.kind === "check" ? "open this plant's to check card: its units in development with nothing suggested" : "open this plant's " + SECTION[s.kind] + " card") + ">" + esc(text) + " &rarr;</a>";
         });
-        return [dbId && '<a href="https://gem-project-db.herokuapp.com/projects/edit/' + dbId[1] + '" class="ghost" target="_blank" rel="noopener"' + tipAttrs("open this plant in the GEM project database") + ">project db ↗</a>",
-                /^https?:\/\//.test(p.wiki || "") && '<a href="' + esc(p.wiki) + '" class="ghost" target="_blank" rel="noopener"' + tipAttrs("open this plant's page on the GEM wiki") + ">wiki ↗</a>",
+        return [dbId && '<a href="https://gem-project-db.herokuapp.com/projects/edit/' + dbId[1] + '" target="_blank" rel="noopener"' + tipAttrs("open this plant in the GEM project database") + ">project db ↗</a>",
+                /^https?:\/\//.test(p.wiki || "") && '<a href="' + esc(p.wiki) + '" target="_blank" rel="noopener"' + tipAttrs("open this plant's page on the GEM wiki") + ">wiki ↗</a>",
                 p.statewide && "<b>statewide notes, not one plant</b>", untracked(p) && !p.statewide && "<b>not in GEM yet: a candidate plant</b>",
                 !untracked(p) && k === "addition" && "<b>new units proposed at this plant</b>", k === "watch" && "<b>watch list: nothing here changes a cell</b>",
                 p.state && esc(p.state), k === "plant" && p.units.length && plural(p.units.length, "unit"),
