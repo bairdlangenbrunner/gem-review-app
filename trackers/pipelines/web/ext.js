@@ -282,26 +282,18 @@
           return '<label class="check"><input type="checkbox" value="' + k + '"' + (!n || fs.fuel.indexOf(k) >= 0 ? " checked" : "") + "> " + k + "</label>";
         }).join("") + "</div></details>";
     }
-    // header: the ticked fuels as boxes, then every batch country, alphabetical; countries the filter leaves out are grayed, and a click ticks or unticks that country
+    // header: the ticked fuels as boxes, then the ticked countries, alphabetical. A country the filter leaves out is not shown at all, and the boxes do nothing on a click: the country dropdown is the one place to tick and untick, as in the GOGPT reviewer (Baird 2026-12-14)
     function renderScope() {
       var d = D(), fs = FS(), list = countries().slice();
       if (!list.length && d.scope && d.scope.country) list = [d.scope.country];
-      list.sort(function (a, b) { return cname(a).localeCompare(cname(b)); });
       var on = function (sel, k) { return !sel.length || sel.indexOf(k) >= 0; };
+      list = list.filter(function (k) { return on(fs.country, k); });
+      list.sort(function (a, b) { return cname(a).localeCompare(cname(b)); });
       $("scope").innerHTML = FUELS.filter(function (k) { return on(fs.fuel, k); }).map(function (k) {
         return '<span class="cbox fbox" data-tip="fuel filter: ' + k + ' pipelines">' + k + "</span>";
       }).join("") + list.map(function (k) {
-        return '<span class="cbox' + (on(fs.country, k) ? "" : " off") + '" data-kind="country" data-v="' + esc(k) + '" data-tip="country filter: ' + esc(cname(k)) + ' pipelines (' + A.cards().filter(function (p) { return p._countries.indexOf(k) >= 0; }).length + ' in this batch; click to ' + (on(fs.country, k) ? "remove" : "add") + ')">' + esc(cname(k)) + "</span>";
+        return '<span class="cbox" data-tip="country filter: ' + esc(cname(k)) + ' pipelines (' + A.cards().filter(function (p) { return p._countries.indexOf(k) >= 0; }).length + ' in this batch)">' + esc(cname(k)) + "</span>";
       }).join("");
-    }
-    function toggleScope(e) {
-      var b = e.target.closest && e.target.closest(".cbox[data-kind=country]");
-      if (!b) return;
-      var fs = FS(), v = b.getAttribute("data-v"), all = countries();
-      var sel = fs.country.length ? all.filter(function (k) { return fs.country.indexOf(k) >= 0; }) : all.slice();
-      sel = sel.indexOf(v) >= 0 ? sel.filter(function (k) { return k !== v; }) : sel.concat([v]);
-      fs.country = sel.length === all.length ? [] : sel.length ? sel : [NO_COUNTRY];
-      A.changed();
     }
     // the select-all button acts on the countries the search leaves visible
     function toggleLabel() {
@@ -727,7 +719,7 @@
       "Nothing here is in the backend yet. Your job is to say yes or no to each one.</p>" +
       "<h4>what you see</h4>" +
       "<ul>" +
-      "<li><b>Left list:</b> pipelines with something to decide. Click one to open it. The <b>gas</b> and <b>oil</b> buttons and the country buttons at the top pick which pipelines are listed.</li>" +
+      "<li><b>Left list:</b> pipelines with something to decide. Click one to open it. The <b>fuel</b> and <b>country</b> dropdowns pick which pipelines are listed; the boxes at the top show the fuels and countries in view.</li>" +
       "<li><b>Card:</b> that pipeline's proposed <b>changes</b>, one per cell. Each change shows the cell as it is <b>now</b> and the <b>proposed</b> value, " +
       "plus the source links (refs) that back it.</li>" +
       "<li><b>Major / minor:</b> a <b>major change</b> moves a data point: it fills a blank, clears a value the sources do not support, changes a value, " +
@@ -897,7 +889,6 @@
         };
         $("f-owners").onchange = function () { FS().owners = this.checked; A.changed(); };
         $("f-contested").onchange = function () { var fs = FS(); fs.contested = this.checked; if (fs.contested) fs.kind = "concern"; A.changed(); };
-        $("scope").onclick = toggleScope;
         $("f-fuel").onchange = function () {
           var fs = FS();
           fs.fuel = Array.prototype.map.call(this.querySelectorAll("input:checked"), function (i) { return i.value; });
