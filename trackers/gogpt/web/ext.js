@@ -456,7 +456,7 @@
       if (!box) return;
       var all = plants(), c = {suggestions: {n: 0, open: 0}, check: {n: 0, open: 0}, new: {n: 0, open: 0}}, sub = {rows: {n: 0, open: 0}, leads: {n: 0, open: 0}};
       S.visible.forEach(function (i) {
-        var p = all[i], done = p.lines.length > 0 && !p.lines.some(A.isOpen), t = c[qtabOf(p)];
+        var p = all[i], done = A.cardDone(p), t = c[qtabOf(p)];
         if (S.hideDone && done && i !== S.pin) return;
         t.n++;
         if (!done) t.open++;

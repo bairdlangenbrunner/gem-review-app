@@ -591,22 +591,32 @@ test("the status question button on a tabbed card gives the fold notice, then Sh
   });
 });
 
-test("with hide done on, a new plant whose row is decided is not opened from its sub-tab: a sub-tab that counts 0 shows its note, even clicked again", function () {
+test("with hide done on, a new plant with its row decided but a question open stays listed; once nothing is open it is never opened from its sub-tab, even clicked again", function () {
   var d = dataset();
   var sev = d.plants[2];                                                // Severn barge station: its one row decided, an open question left
   sev.lines[0].reviewed = true; sev.lines[0].decision = "accept";
   sev.items = [item(sev.pid, "us-md:new:qa-1", {kind: "concern", concern_type: "owner"})];
   var P = page(d);
   return P.booted.then(function () {
-    var A = P.app.api;
+    var A = P.app.api, iSev = find(A, "new:severn-barge-station");
     A.S.hideDone = true; A.FS.status = []; A.FS.decision = ""; A.refilter(true);
     function clickSub(v) {
       var ev = {target: {closest: function (q) { return q === "button[data-qsub]" ? {getAttribute: function () { return v; }} : null; }}};
       (P.$("qsubs")._listeners.click || []).forEach(function (fn) { fn(ev); });
     }
-    A.S.pipe = find(A, "new:severn-barge-station"); A.renderQueue(); A.renderCard();   // left open, as right after its row was decided
-    clickSub("rows");                                                   // the sub-tab already open, clicked again
-    assert.notEqual(A.cards()[A.S.pipe] && A.cards()[A.S.pipe].pid, "new:severn-barge-station");
+    assert.equal(A.cardDone(A.cards()[iSev]), false);                  // the open question keeps it on the list
+    A.selectPipe(iSev);                                                 // onto the new tab, rows sub-tab
+    assert.equal(A.queueHides(iSev), false);
+    assert.match(P.$("qsubs").innerHTML, /data-qsub="rows" aria-selected="true"[^>]*>new plants and units <span class="n">2<\/span>/);
+    sev = A.cards()[iSev];
+    sev.items[0].call = "accept"; sev.items[0].reviewed = true;        // the question called: now done
+    assert.equal(A.cardDone(sev), true);
+    A.S.pipe = iSev; A.renderQueue(); A.renderCard();                  // left open, as right after its last call
+    clickSub("leads"); clickSub("rows");                                // onto the rows sub-tab, then clicked again
+    assert.notEqual(A.S.pipe, iSev);
+    A.S.pipe = iSev; A.renderCard();
+    clickSub("rows");
+    assert.notEqual(A.S.pipe, iSev);
   });
 });
 

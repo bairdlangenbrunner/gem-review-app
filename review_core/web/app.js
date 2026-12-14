@@ -466,9 +466,10 @@
     var t = p.items.length;
     return p._ni < t ? p._ni + " of " + t + " items" : t + " item" + (t === 1 ? "" : "s");
   }
-  // a card is done when it has decidable lines and none is left to decide (items and uncounted lines do not count); "hide done" drops it from the left pane (the open card stays so it does not vanish under the reviewer)
+  // a card is done when it has decidable lines, none is left to decide, and no item to call is still open (uncounted lines and information-only items do not count);
+  // "hide done" drops it from the left pane (the open card stays so it does not vanish under the reviewer). An open question keeps the card listed (Baird 2026-12-14)
   function cardDone(p) {
-    return p.lines.length > 0 && !p.lines.some(isOpen);
+    return p.lines.length > 0 && !p.lines.some(isOpen) && !(p.items || []).some(function (it) { return !INFO_KINDS[it.kind] && isOpenItem(it); });
   }
   // "hide with items" drops every card that carries items to call (information-only items do not count)
   function cardHasItems(p) {
@@ -2102,7 +2103,7 @@
     renderActive: renderActive, syncControls: syncControls, setLine: setLine, selectPipe: selectPipe, writeRoute: writeRoute, applyRoute: applyRoute,
     applySaved: applySaved, notYet: notYet, facetSelect: facetSelect, fitSelect: fitSelect, facetCounts: facetCounts, match: match, uniq: uniq, defaults: defaults,
     isItemKind: isItemKind, itemsInView: itemsInView, kindLabel: kindLabel, callText: callText, itemHead: itemHead, plural: plural,
-    settled: settled, grayed: grayed, counted: counted, isOpen: isOpen, queueHides: queueHides, defaultTab: defaultTab, decisionText: decisionText, pipeMatches: pipeMatches,
+    settled: settled, grayed: grayed, counted: counted, isOpen: isOpen, queueHides: queueHides, cardDone: cardDone, defaultTab: defaultTab, decisionText: decisionText, pipeMatches: pipeMatches,
     save: save, undoCurrent: undoCurrent, undoLast: undoLast, commit: commit, only: only, filterOnly: filterOnly, showBulkFiltered: showBulkFiltered, lineName: lineName, noteOf: noteOf, noteBox: noteBox, dropNoteSave: dropNoteSave, setStat: setStat,
     nextUndecided: nextUndecided, decideCurrent: decideCurrent, lineActions: lineActions, routeHash: routeHash, openSuggest: openSuggest, reload: function (data) { reload(data); },
     get STICKY() { return STICKY; }, setSticky: function (msg) { STICKY = msg || ""; banner(); }
