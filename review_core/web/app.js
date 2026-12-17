@@ -296,10 +296,12 @@
     // the "undecided" option counts what that view will list: lines the tracker does not count are left out (the same rule as match)
     function tally(o, p, v) { if (facet === "decision" && v === "undecided" && !counted(o)) return; if (match(o, p, FS, facet, q) && v in c) c[v]++; }
     // items count under kind (and the facets that put them in view) always, and under decision when the filters let items through
+    // or the card always shows its items (T.itemsInView with the card: GOGPT's new, leads and watch cards), so "undecided" agrees
+    // with the state menu and the list on a tab of question-only cards
     var items = facet === "kind" || ITEM_FACETS.indexOf(facet) >= 0 || (facet === "decision" && itemsInView(FS));
     cards().forEach(function (p) {
       p.lines.forEach(function (l) { tally(l, p, facetVal(l, facet)); });
-      if (items) p.items.forEach(function (it) { tally(it, p, facetVal(it, facet)); });
+      if (items || (facet === "decision" && itemsInView(FS, null, p))) p.items.forEach(function (it) { tally(it, p, facetVal(it, facet)); });
     });
     return c;
   }
