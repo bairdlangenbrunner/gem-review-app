@@ -587,9 +587,135 @@
     s = s.replace(/\/$/, "");
     return s.length > 64 ? s.slice(0, 63) + "…" : s;
   }
+  function A_shortLink(u) { return shortLink(u); }
   function shortLink(u) {
     if (!/^https?:\/\//i.test(u)) return esc(u);
     return '<a href="' + esc(u) + '" target="_blank" rel="noopener">' + esc(shortUrl(u)) + "</a>";
+  }
+  // ---- source tags (T.sourceTags; GOGPT, Dan O'Beirne 2026-12-18) ----
+  // Every link on a plant gets a short tag, its publisher and a number ("epa-1", "abp-2"), the same on every card of the
+  // plant (T.sourceGroup), so a reviewer sees at a glance which values rest on one document and whether the database
+  // already holds it: a card's db_refs is {link: {Data Source column: [unit ids]}} as the database has it now.
+  // A Wayback copy shares its original's tag, marked "saved". Names come from T.publisherNames (host suffix -> name),
+  // else the web address's own name ("sem-o.com" -> "sem-o").
+  var STAGS = {}, STAGS_D = null;
+  function unwrapUrl(u) {
+    var m = String(u).match(/^https?:\/\/web\.archive\.org\/web\/\d+[a-z_]*\/(.*)$/i);
+    return m ? {url: /^https?:\/\//i.test(m[1]) ? m[1] : "http://" + m[1], saved: true} : {url: String(u), saved: false};
+  }
+  function srcKey(u) {
+    var s = unwrapUrl(u).url;
+    try { s = decodeURI(s); } catch (e) { /* keep as is */ }
+    return s.replace(/^https?:\/\/(www\.)?/i, "").replace(/#.*$/, "").replace(/\/+$/, "").toLowerCase();
+  }
+  var SLD = {co: 1, com: 1, gov: 1, org: 1, ac: 1, net: 1, govt: 1, gv: 1, edu: 1, nic: 1, or: 1, ne: 1, go: 1};
+  function publisherOf(u) {
+    var host = srcKey(u).split(/[\/?]/)[0].replace(/:\d+$/, ""), names = T.publisherNames || {}, parts = host.split(".");
+    for (var i = 0; i < parts.length - 1; i++) { var suf = parts.slice(i).join("."); if (names[suf]) return names[suf]; }
+    if (parts.length < 2) return host || "link";
+    var j = parts.length - 2;
+    if (SLD[parts[j]] && parts.length > 2) j--;
+    var nm = parts[j];   // a long hyphenated name keeps its first word ("energie-und-management" -> "energie")
+    if (nm.length > 14 && nm.indexOf("-") > 2) nm = nm.slice(0, nm.indexOf("-"));
+    return nm.slice(0, 14);
+  }
+  function srcGroup(p) { return T.sourceGroup ? T.sourceGroup(p) : p.pid; }
+  // the links a card shows, in the order a reviewer meets them; withDb adds the database's own
+  function cardUrls(p, withDb) {
+    var out = [];
+    function add(u) { if (u && /^https?:\/\//i.test(u) && out.indexOf(u) < 0) out.push(u); }
+    function addAll(x) { asList(x).forEach(add); }
+    function addRefs(o) { Object.keys(o || {}).forEach(function (k) { addAll(o[k]); }); }
+    (p.lines || []).forEach(function (l) {
+      addRefs(l.refs_for); addAll(l.proposed_refs); addRefs(l.refs_by_col);
+      (l.units || []).forEach(function (u) { addRefs(u.refs_for); addRefs(u.refs_by_col); });
+      addAll(l.current_ref); addAll(l.remove_refs);
+    });
+    (p.items || []).forEach(function (it) { addAll(it.links); });
+    if (withDb) Object.keys(p.db_refs || {}).forEach(add);
+    return out;
+  }
+  function sourceTags(p) {
+    if (STAGS_D !== D) { STAGS = {}; STAGS_D = D; }
+    var g = srcGroup(p);
+    if (STAGS[g]) return STAGS[g];
+    var t = {byKey: {}, list: [], db: {}}, count = {}, group = cards().filter(function (c) { return srcGroup(c) === g; });
+    group.forEach(function (c) {
+      Object.keys(c.db_refs || {}).forEach(function (u) {
+        var k = srcKey(u), into = t.db[k] = t.db[k] || {}, cols = c.db_refs[u] || {};
+        Object.keys(cols).forEach(function (col) { into[col] = uniq((into[col] || []).concat(asList(cols[col]))); });
+      });
+    });
+    // the card's proposed links are numbered first, then the ones only the database holds
+    group.map(function (c) { return cardUrls(c, false); }).concat(group.map(function (c) { return cardUrls(c, true); })).forEach(function (urls) {
+      urls.forEach(function (u) {
+        var k = srcKey(u), e = t.byKey[k];
+        if (!e) {
+          var pub = publisherOf(u);
+          count[pub] = (count[pub] || 0) + 1;
+          e = t.byKey[k] = {tag: pub + "-" + count[pub], key: k, urls: []};
+          t.list.push(e);
+        }
+        if (e.urls.indexOf(u) < 0) e.urls.push(u);
+      });
+    });
+    return (STAGS[g] = t);
+  }
+  function shortCol(c) { return String(c).replace(/ Data Source$/, ""); }
+  // where the database holds a link now: {column: [unit ids]}
+  function dbWhere(p, u) { return sourceTags(p).db[srcKey(u)] || {}; }
+  // one source tag. opts.col: the Data Source column it backs here; opts.units: the unit ids of that cell (any of them counts; left out,
+  // any unit counts; an empty list, a row not in the database yet, so the cell cannot hold it);
+  // opts.bare: the tag alone (the Data Source row); opts.mark: the link check mark to put after it
+  function srcTag(u, p, opts) {
+    opts = opts || {};
+    var e = sourceTags(p).byKey[srcKey(u)];
+    if (!e) return shortLink(u);
+    var saved = unwrapUrl(u).saved, where = dbWhere(p, u), units = opts.units == null ? null : asList(opts.units).filter(Boolean);
+    var hereUnits = opts.col ? asList(where[opts.col]) : [];
+    var here = !!hereUnits.length && (units == null || units.some(function (x) { return hereUnits.indexOf(x) >= 0; }));
+    var other = Object.keys(where).filter(function (c) { return !(here && c === opts.col); }).map(function (c) {
+      return shortCol(c) + (c === opts.col ? " (another unit)" : "");
+    });
+    var state = here ? "db" : other.length ? "elsewhere" : "new";
+    var say = here ? "already in this Data Source cell in the database: nothing to add" :
+      other.length ? "in the database under " + other.join(", ") + ", not in this cell yet" : "not in the database yet";
+    var h = '<a class="stag stag-' + state + '" href="' + esc(u) + '" target="_blank" rel="noopener"' + tipAttrs(u + "\n" + say + (saved ? "\nsaved copy (Wayback Machine)" : "")) + ">" +
+      esc(e.tag) + (saved ? '<span class="stag-saved">saved</span>' : "") + "</a>";
+    if (opts.bare) return h;
+    h += copyBtn(u);
+    if (state === "db") h += '<span class="stag-where">in db</span>';
+    else if (state === "elsewhere") h += '<span class="stag-where">in db: ' + esc(other.join(", ")) + "</span>";
+    else h += '<span class="stag-where new">new</span>';
+    return '<span class="stagw">' + h + (opts.mark ? " " + opts.mark : "") + "</span>";
+  }
+  // the source cell beside one value: the links behind column c on line l
+  function fieldSources(c, l, units) {
+    var p = cards()[l._p];
+    if (!p) return "";
+    var by = l.refs_for || {}, urls = asList(by[c]);
+    if (!urls.length && !Object.keys(by).length) urls = asList(l.proposed_refs);
+    if (!urls.length && (l.columns || []).length <= 1 && c === (l.column || (l.columns || [])[0])) urls = asList(l.proposed_refs);
+    var col = (l.field_ref_cols || {})[c] || l.ref_col || "";
+    var us = units || [l.gem_unit_id].concat(l.kind === "plant" ? asList(l.sibling_unit_ids) : []).filter(Boolean);
+    if (!units && !us.length) us = null;   // a line on no unit row (statewide): any unit counts
+    return urls.map(function (u) { return srcTag(u, p, {col: col, units: us, mark: vmark(u, l)}); }).join("");
+  }
+  // the list at the top of a card: every link its lines and items cite, by tag, then a fold with the ones only the database holds
+  function sourceLegend(p) {
+    if (!T.sourceTags) return "";
+    var t = sourceTags(p), mine = cardUrls(p, false), seen = {}, rows = [], dbOnly = [];
+    function row(e) {
+      var where = dbWhere(p, e.urls[0]), cols = Object.keys(where).map(shortCol);
+      return "<tr><td>" + srcTag(e.urls[0], p, {bare: true}) + "</td><td>" + e.urls.map(function (u) { return shortLink(u) + copyBtn(u); }).join("<br>") +
+        '</td><td class="stag-where' + (cols.length ? "" : " new") + '">' + (cols.length ? "in db: " + esc(uniq(cols).join(", ")) : "new") + "</td></tr>";
+    }
+    mine.forEach(function (u) { var e = t.byKey[srcKey(u)]; if (e && !seen[e.key]) { seen[e.key] = 1; rows.push(row(e)); } });
+    t.list.forEach(function (e) { if (!seen[e.key] && Object.keys(t.db[e.key] || {}).length && cardUrls(p, true).some(function (u) { return srcKey(u) === e.key; })) dbOnly.push(row(e)); });
+    if (!rows.length && !dbOnly.length) return "";
+    return '<details class="srclegend" open><summary>sources on this ' + esc(W.card) + " (" + rows.length + ")</summary>" +
+      (rows.length ? '<table class="srctab">' + rows.join("") + "</table>" : "") +
+      (dbOnly.length ? '<details class="srcdb"><summary>' + dbOnly.length + " more already in the database</summary>" + '<table class="srctab">' + dbOnly.join("") + "</table></details>" : "") + "</details>";
   }
   var TAG_TIP = {
     fill: "the cell is blank now: this puts a value (or links) in it",
@@ -663,7 +789,8 @@
     else if (blankv(now)) { nowH = '<span class="newv c-' + tierOf(l || {}) + '">(clear)</span>'; t = "clear"; }
     else if (chars) { t = "characters"; nowH = '<span class="newv c-' + tierOf(l || {}) + '">' + esc(now) + "</span>" + copyBtn(now) + '<div class="charnote">' + esc(chars) + "</div>"; }
     else { t = blankv(was) ? "fill" : "change"; nowH = newvHtml(was, now, "c-" + tierOf(l || {})) + copyBtn(now); }
-    return '<tr class="' + (same ? "same" : "") + '"><td class="f">' + esc(c) + "</td><td>" + wasH + "</td><td>" + nowH + '</td><td class="t">' + tag(t) + "</td></tr>";
+    var src = T.sourceTags ? '<td class="s">' + (l ? fieldSources(c, l) : "") + "</td>" : "";
+    return '<tr class="' + (same ? "same" : "") + '"><td class="f">' + esc(c) + "</td><td>" + wasH + "</td><td>" + nowH + "</td>" + src + '<td class="t">' + tag(t) + "</td></tr>";
   }
   function valueRows(l) {
     var pv = l.proposed_values || {}, cols = Object.keys(pv), curv = l.current || {};
@@ -676,7 +803,9 @@
   // the Data Source row: the cell now, and the cell it would be. Links are ADDED next to the ones
   // already there (the manual's merge rule: a Data Source is never replaced or deleted).
   function refRow(l) {
-    var col = l.ref_col || "Data Source";
+    var col = l.ref_col || "Data Source", tp = T.sourceTags ? cards()[l._p] : null;
+    var rus = [l.gem_unit_id].concat(l.kind === "plant" ? asList(l.sibling_unit_ids) : []).filter(Boolean);
+    var shortLink = tp ? function (u) { return srcTag(u, tp, {bare: true, col: col, units: rus.length ? rus : null}); } : A_shortLink;
     var curr = asList(l.current_ref), prop = asList(l.proposed_refs);
     var added = prop.filter(function (u) { return curr.indexOf(u) < 0; });
     // links the researcher found wrong (record field remove_refs): struck through in the proposed column, asking the person to take them out of the box
@@ -693,7 +822,7 @@
       propH = "<ul>" + curr.map(function (u) { return '<li class="kept">' + shortLink(u) + "</li>"; }).join("") +
         added.map(function (u) { return '<li><span class="newref c-' + tierOf(l) + '">' + shortLink(u) + "</span>" + copyBtn(u) + " " + vmark(u, l) + "</li>"; }).join("") + "</ul>";
     }
-    return '<tr class="ref"><td class="f">' + esc(col) + "</td><td>" + nowH + "</td><td>" + propH + '</td><td class="t">' + tag(t) + "</td></tr>";
+    return '<tr class="ref"><td class="f">' + esc(col) + "</td><td>" + nowH + "</td><td>" + propH + "</td>" + (T.sourceTags ? '<td class="s"></td>' : "") + '<td class="t">' + tag(t) + "</td></tr>";
   }
   // a new row's source links, below the data points they back on every tracker (GOGPT: one table per plant or unit block): one "sources" table of [label, [url]] rows,
   // each link with a copy button and its check mark (mark(u) from the tracker; none when it has no checks for new rows)
@@ -704,7 +833,7 @@
     return tr.length ? '<div class="srchead">sources</div><table class="rowdata refs">' + tr.join("") + "</table>" : "";
   }
   function pairTable(rows, opts) {   // opts.noNow: no now column (a new row has nothing there)
-    return '<table class="pair' + (opts && opts.noNow ? " nonow" : "") + '"><thead><tr><th></th><th>now</th><th>proposed</th><th></th></tr></thead><tbody>' + rows + "</tbody></table>";
+    return '<table class="pair' + (opts && opts.noNow ? " nonow" : "") + (T.sourceTags ? " withsrc" : "") + '"><thead><tr><th></th><th>now</th><th>proposed</th>' + (T.sourceTags ? "<th>source</th>" : "") + "<th></th></tr></thead><tbody>" + rows + "</tbody></table>";
   }
   function lineBody(l) {
     if (T.lineBody) { var x = T.lineBody(l, cards()[l._p]); if (x != null) return x; }
@@ -939,7 +1068,7 @@
       '</div></div><div class="ctx">' + ctx + "</div>" + (T.cardNote && T.cardNote(p) ? '<div class="cnote">' + T.cardNote(p) + "</div>" : "");   // T.cardNote: one line of its own under the context, above the tabs
     if (flat) {
       S.shown = [];
-      h += '</div><div class="flatcard">';   // closes the card head first, so only the head pins
+      h += '</div><div class="flatcard">' + sourceLegend(p);   // closes the card head first, so only the head pins
       var flatLines = p.lines.filter(function (l) { return !hidesDone() || !doneLine(l); });
       flatLines.forEach(function (l) {
         S.shown.push(l._i);
@@ -977,6 +1106,7 @@
     }).join("") + (folded ? "</div></div>" :
       '<button type="button" role="tab" data-tab="items" aria-selected="' + (S.tab === "items") + '"' + (p._ni < nItems && itemsInView(FS) ? tipAttrs("the filters show " + p._ni + " of this " + W.card + "'s " + nItems + " items here; this tab lists all of them, and the count ignores the filters") : "") + ">items " + todo(nOpenItems, nItems) + (p._ni < nItems && itemsInView(FS) ? ' <span class="n">&middot; ' + p._ni + " shown</span>" : "") + "</button>" +
       '<button type="button" role="tab" data-tab="all" aria-selected="' + (S.tab === "all") + '"' + tipAttrs("every " + W.line + " (filters ignored) and every item on this " + W.card + "; also: click the name") + '>everything</button>' + fold + "</div></div>");
+    h += sourceLegend(p);
     if (S.tab === "items") {
       S.shown = []; S.line = -1;
       // with a filter that puts items in view, the items tab shows the matching items only
@@ -2099,7 +2229,7 @@
     get KIND_LABEL() { return KIND_LABEL; }, get CALL_LABEL() { return CALL_LABEL; }, get SEV_LABEL() { return SEV_LABEL; },
     NOT_YET: NOT_YET, cards: cards,
     $: $, esc: esc, linkText: linkText, leadOf: leadOf, chip: chip, tipAttrs: tipAttrs, urlLink: urlLink, asList: asList, vmark: vmark, shortLink: shortLink, shortUrl: shortUrl,
-    tag: tag, copyBtn: copyBtn, newvHtml: newvHtml, valueRow: valueRow, valueRows: valueRows, refRow: refRow, pairTable: pairTable, sourcesTable: sourcesTable, tierChip: tierChip, sevChip: sevChip,
+    tag: tag, copyBtn: copyBtn, newvHtml: newvHtml, valueRow: valueRow, valueRows: valueRows, refRow: refRow, pairTable: pairTable, sourcesTable: sourcesTable, srcTag: srcTag, sourceTags: sourceTags, sourceLegend: sourceLegend, fieldSources: fieldSources, tierChip: tierChip, sevChip: sevChip,
     tierSummary: tierSummary, cur: cur, tierOf: tierOf, sevOf: sevOf, dstate: dstate, blankv: blankv, sameVal: sameVal, dirLabel: dirLabel, timeOf: timeOf, et: et,
     toast: toast, banner: banner, copyText: copyText, refilter: refilter, changed: changed, renderQueue: renderQueue, renderCard: renderCard,
     renderActive: renderActive, syncControls: syncControls, setLine: setLine, selectPipe: selectPipe, writeRoute: writeRoute, applyRoute: applyRoute,

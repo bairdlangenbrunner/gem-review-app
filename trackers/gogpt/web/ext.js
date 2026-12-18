@@ -578,7 +578,7 @@
         }
         return nm + (blankv(v) ? " (blank now)" : " (now " + v + ")");
       }).join(", ");
-      return '<tr class="note"><td></td><td colspan="3"><div class="faint">the same edit lands on the other unit rows of this plant: ' + esc(txt) + "</div></td></tr>";
+      return '<tr class="note"><td></td><td colspan="4"><div class="faint">the same edit lands on the other unit rows of this plant: ' + esc(txt) + "</div></td></tr>";
     }
     // ---- location block: two satellite patches (Esri World Imagery, zoom 16, a 2 by 2 grid of tiles) with a crosshair ----
     var ESRI_TILE = window.ReviewGeo.BASEMAPS.satellite.url;     // the shared basemaps and tile math (review_core/web/geo.js)
@@ -657,13 +657,16 @@
         return A.valueRow(c, curv[c], c in pv ? pv[c] : curv[c], l.reverified, l);
       }).join("");
     }
-    // the data points of a new row: one row per filled field, each with a copy button (its source links go in newRowRefs at the bottom of the card)
-    function newRowTable(vals) {
+    // the data points of a new row: one row per filled field, each with a copy button and, beside it, the source tags of the links
+    // behind that field (block: the plant or unit block whose refs_for and field_ref_cols say which links back which field)
+    function newRowTable(vals, block, l) {
       vals = vals || {};
       var tr = capFirst(Object.keys(vals)).filter(function (c) { return !blankv(vals[c]); }).map(function (c) {
-        return "<tr><td>" + esc(c) + "</td><td>" + esc(vals[c]) + A.copyBtn(vals[c]) + "</td></tr>";
+        var src = block && block.refs_for ? '<td class="s">' + A.fieldSources(c, {_p: l._p, refs_for: block.refs_for, field_ref_cols: block.field_ref_cols,
+          verifications: l.verifications, columns: Object.keys(vals), proposed_refs: []}, []) + "</td>" : "";
+        return "<tr><td>" + esc(c) + "</td><td>" + esc(vals[c]) + A.copyBtn(vals[c]) + "</td>" + src + "</tr>";
       });
-      return tr.length ? '<table class="rowdata">' + tr.join("") + "</table>" : "";
+      return tr.length ? '<table class="rowdata' + (block && block.refs_for ? " withsrc" : "") + '">' + tr.join("") + "</table>" : "";
     }
     // a block's source links in one sources table right under its data points: the plant's under the plant fields, each unit's under that unit's fields
     function newRowRefs(refs, l) {
@@ -674,10 +677,12 @@
       // the title already says new unit or new plant; a new plant that brings unit rows gets one line saying one call covers them all
       var h = newUnit(l) || !units.length ? "" :
         '<div class="faint">A plant GEM does not track yet, with ' + units.length + " unit row" + (units.length === 1 ? "" : "s") + " to add under it. One call covers the plant and its units.</div>";
-      h += newRowTable(l.proposed_values) + newRowRefs(l.refs_by_col, l);
+      // a dataset with per-field sources (refs_for) puts them beside each value; an older one keeps the sources table under the values
+      h += l.refs_for ? newRowTable(l.proposed_values, l, l) : newRowTable(l.proposed_values) + newRowRefs(l.refs_by_col, l);
       // a new plant's unit rows: each one its own small table under the plant fields, with that unit's sources right under it
       units.forEach(function (u) {
-        h += '<div class="row1 newunit"><span class="col">unit ' + esc(u.unit_name || "(unnamed)") + "</span></div>" + newRowTable(u.fields) + newRowRefs(u.refs_by_col, l);
+        h += '<div class="row1 newunit"><span class="col">unit ' + esc(u.unit_name || "(unnamed)") + "</span></div>" +
+          (u.refs_for ? newRowTable(u.fields, u, l) : newRowTable(u.fields) + newRowRefs(u.refs_by_col, l));
         if (u.action) h += '<div class="dtxt"><span class="k">what to change</span>' + linkText(u.action) + "</div>";
         if (u.notes) h += '<div class="dtxt"><span class="k">researcher notes</span>' + linkText(u.notes) + "</div>";
       });
@@ -1730,6 +1735,20 @@
                 noChanges(p) && (p.check_of ? "<b>units to check: nothing suggested for them</b>" : "<b>no suggested changes</b>"), p.to_check && !noChanges(p) && "<b>in development, not updated this cycle</b>",
                 k !== "watch" && !noChanges(p) && A.tierSummary(p), links.length && '<span class="xcards">' + links.join(" ") + "</span>",
                 ];
+      },
+      // source tags beside every value (Dan O'Beirne 2026-12-18): one numbering per GEM plant across its edit, addition, watch and
+      // to check cards; the names a reviewer knows for the publishers GOGPT cites most, keyed by host (or host suffix)
+      sourceTags: true,
+      sourceGroup: function (p) { return plantId(p) || p.pid; },
+      publisherNames: {
+        "pleanala.ie": "abp", "epa.ie": "epa", "eirgrid.ie": "eirgrid", "eirgridgroup.com": "eirgrid", "sem-o.com": "semo", "cru.ie": "cru",
+        "gov.ie": "govie", "irishstatutebook.ie": "statute",
+        "bundesnetzagentur.de": "bnetza", "marktstammdatenregister.de": "mastr", "umweltbundesamt.de": "uba", "smard.de": "smard",
+        "netzentwicklungsplan.de": "nep", "dehst.de": "dehst",
+        "eia.gov": "eia", "epa.gov": "usepa", "ferc.gov": "ferc", "sec.gov": "sec", "regulations.gov": "regs",
+        "publishing.service.gov.uk": "govuk", "company-information.service.gov.uk": "companieshouse", "openstreetmap.org": "osm", "gov.uk": "govuk", "neso.energy": "neso", "ofgem.gov.uk": "ofgem",
+        "pse.pl": "pse", "terna.it": "terna", "elia.be": "elia", "rte-france.com": "rte",
+        "drive.google.com": "gdrive", "docs.google.com": "gdocs", "maps.google.com": "gmaps", "google.com": "gmaps"
       },
       cardNote: function (p) { return cardKind(p) === "plant" ? exceptionNote(p) : ""; },
       cardSub: function (p) {
