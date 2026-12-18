@@ -28,3 +28,9 @@ dialog[data-kind="geo"] pre { max-height: 180px; overflow: auto; font-size: 12px
 .qsubs { padding-top: 4px; }
 .qsubs[hidden] { display: none; }
 .qsubs button { font-size: 13px; padding: 3px 9px; }
+
+/* the card title: the pipeline name and the segment name are plain links, not buttons (Baird 2026-12-18; undoes the button look of 2026-12-11 here only) */
+.card h2 a.only { display: inline; min-height: 0; padding: 0; background: none; border: 0; border-radius: 0; font-size: inherit; line-height: inherit;
+  font-weight: 600; color: var(--ink); text-decoration: underline dotted; text-underline-offset: 3px; }
+.card h2 a.only:hover, .card h2 a.only:active { background: none; border: 0; color: var(--accent); text-decoration-style: solid; }
+.card h2 a.only.hseg { font-weight: 400; color: var(--muted); margin-left: 10px; }

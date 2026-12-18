@@ -934,7 +934,8 @@
     var bulk = T.bulkButtons ? T.bulkButtons(p) : null;      // null: the tracker leaves the core buttons
     var h = '<div class="cardhead"><div class="headrow">' + "<h2>" + (T.showPid && !T.showPid(p) ? "" : '<span class="pid"' + tipAttrs(T.pidTip || "click to copy the id") + '>' + esc(T.pidText ? T.pidText(p) : p.pid) + "</span>") +
       '<a href="#" class="only" data-tab="all"' + tipAttrs("review everything on this " + W.card + ": every " + W.line + " (filters ignored) and every item") + '>' + esc(p.name || "(no name)") + "</a>" + copyBtn(p.name) +
-      (sub ? '<span class="hseg">' + esc(sub) + "</span>" : "") + '</h2><div class="bulkbtns">' +
+      (sub ? (T.subLink ? '<a href="#" class="only hseg" data-tab="all"' + tipAttrs("review everything on this " + W.card) + '>' + esc(sub) + "</a>"   // T.subLink: the sub name is a link to the everything tab, like the name
+             : '<span class="hseg">' + esc(sub) + "</span>") : "") + '</h2><div class="bulkbtns">' +
       (bulk == null ? bulkButtons(p) : bulk) +
       '</div></div><div class="ctx">' + ctx + "</div>" + (T.cardNote && T.cardNote(p) ? '<div class="cnote">' + T.cardNote(p) + "</div>" : "");   // T.cardNote: one line of its own under the context, above the tabs
     if (flat) {

@@ -173,6 +173,7 @@
     }
     function classLabel(v) { return String(v).toLowerCase().replace(/_/g, " "); }
     // distinct non-empty segment names of a pipeline, in sheet order
+    var BULK_BUTTONS = false;   // the accept-all buttons on a card head, off for now (Baird 2026-12-18)
     function segNames(p) {
       var seen = {};
       return (p.segments || []).map(function (s) { return String(s.segment || "").trim(); })
@@ -1060,8 +1061,11 @@
         var seg = String((nr && nr.proposed_values && nr.proposed_values.SegmentName) || (nr && nr.segment_name) || "").trim();
         return segNames(p).join(" / ") || seg;
       },
+      subLink: true,       // the segment name is a link like the pipeline name, not plain text (Baird 2026-12-18)
       showPid: function (p) { return !(p.pid.indexOf("new:") === 0 || p.pid === "scope" || p.name_card); },
+      // no bulk accept buttons on the pipelines page for now (Baird 2026-12-18); "" keeps the core ones off too
       bulkButtons: function (p) {
+        if (!BULK_BUTTONS) return "";
         return (function () {
           var minor = p.lines.filter(function (l) { return sevOf(l) === "minor"; });
           var on = minor.some(function (l) { return !cur(l); });
