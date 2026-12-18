@@ -313,7 +313,7 @@
         "Green starts as accept and the rest as hold, but nothing is written until you click.</li>" +
         "<li><b>Chips:</b> <b>in the backend</b>, the sheet already holds the value and its links. <b>value in the backend</b>, the value is there but a link is not. <b>derived</b>, computed from other cells with no page checked. A line from a batch already applied to the sheet shows as accepted.</li>" +
         "<li><b>Filters:</b> decision, kind (fill a blank, change a value, clear a value, source link only, new row) and search sit in the bar at the top. <b>more filters</b> holds column, batch, confidence and decided by, and <b>reset</b> clears them all. " +
-        "<b>hide done</b> drops the vessels with nothing left to decide.</li>" +
+        "<b>hide done</b>, next to more filters, drops the vessels with nothing left to decide.</li>" +
         "<li><b>Items:</b> conflicts (the research disagrees with a value already in the sheet), discovery flags, manual-review entries and possible duplicates sit at the end of their vessel's card, or on the <b>items with no vessel</b> card. " +
         "A conflict takes accept, hold, reject or resolved; the others take resolved or needs research. Their calls are logged, never pushed.</li>" +
         "</ul><h4>your four calls</h4><ul>" +
@@ -450,6 +450,9 @@
       references: false,
       suggestRef: false,
       bulkFiltered: false,
+      // "hide done" sits in the filter bar, as on the GOGPT page; no "hide with items" switch (Baird 2026-12-17)
+      hideItemsSwitch: false,
+      hideDoneInFilters: true,
       line_kinds: TB.line_kinds || ["fill", "change", "delete", "ref", "new_row"],
       item_kinds: TB.item_kinds || ["conflict", "flag", "manual", "proposed_bucket", "duplicate"],
       item_calls: TB.item_calls || {conflict: ["accept", "hold", "reject", "resolved"]},
