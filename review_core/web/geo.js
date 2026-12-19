@@ -24,6 +24,33 @@
   // the artifact page may load images only from itself, so live tiles never reach it: there each route shows the gray
   // picture the build made for it (geo.basemap, review_core/basemap.py) and the page offers no basemap choice
   function isStatic() { return !!window.REVIEW_STATIC; }
+  // the artifact page's background when a route has no picture: country shapes, state or province outlines and large lakes
+  // from Natural Earth, drawn as vectors in light grays (land.js, made by review_core/make_land.py). Returns the layers, land first.
+  // The background is light in every theme, so the route on it is drawn in LAND_STYLE.route, not the theme's accent.
+  var LAND = null;
+  var LAND_STYLE = {water: "#dde1e4", land: "#f3f3f0", border: "#b4b4ae", state: "#cdcdc7", route: "#2458c6"};
+  function landLayers(L, map) {
+    var d = window.REVIEW_LAND;
+    if (!d || !Array.isArray(d.countries) || !d.countries.length) return [];
+    if (!LAND) {
+      LAND = {countries: {type: "Feature", properties: {}, geometry: {type: "MultiPolygon", coordinates: d.countries}},
+              states: Array.isArray(d.states) && d.states.length ? {type: "Feature", properties: {}, geometry: {type: "MultiLineString", coordinates: d.states}} : null,
+              lakes: Array.isArray(d.lakes) && d.lakes.length ? {type: "Feature", properties: {}, geometry: {type: "MultiPolygon", coordinates: d.lakes}} : null};
+    }
+    var o = {interactive: false, attribution: "Background: Natural Earth"};
+    if (typeof map.createPane === "function" && typeof L.canvas === "function") {
+      var pane = map.createPane("land");
+      pane.style.zIndex = 250;                // over the tile pane, under the routes
+      pane.style.pointerEvents = "none";
+      o.pane = "land";
+      o.renderer = L.canvas({pane: "land", padding: 0.5});
+    }
+    function opts(style) { var x = {style: style}; for (var k in o) x[k] = o[k]; return x; }
+    var out = [L.geoJSON(LAND.countries, opts({stroke: true, color: LAND_STYLE.border, weight: 1, fill: true, fillColor: LAND_STYLE.land, fillOpacity: 1}))];
+    if (LAND.states) out.push(L.geoJSON(LAND.states, opts({color: LAND_STYLE.state, weight: 0.75, fill: false})));
+    if (LAND.lakes) out.push(L.geoJSON(LAND.lakes, opts({stroke: true, color: LAND_STYLE.border, weight: 0.75, fill: true, fillColor: LAND_STYLE.water, fillOpacity: 1})));
+    return out;
+  }
   var REG = {};          // id -> {geo, opts, map, base, el, view}
   var PAIRS = {};        // id -> the id its view follows (syncMaps)
   var LOADING = null, IO = null, MO = null;
@@ -167,6 +194,10 @@
       } else { r.baseName = null; r.base = null; }
       // the view is set before any vector layer goes on: Leaflet clips a path against the view and fails without one
       var show = r.opts.show || "both", col = accent(), drawn = [], layers = [];
+      if (isStatic() && !r.base) {
+        layers = landLayers(L, map);
+        if (layers.length) { r.baseName = "land"; col = LAND_STYLE.route; el.style.background = LAND_STYLE.water; if (map.options && !map.options.maxZoom) map.options.maxZoom = 15; }
+      }
       function route(fc, style, halo) {
         if (!fc || !lines(fc).length) return;
         if (halo) layers.push(L.geoJSON(fc, {style: {color: "#ffffff", weight: style.weight + 4, opacity: 0.75}, interactive: false}));

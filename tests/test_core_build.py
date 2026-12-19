@@ -101,6 +101,17 @@ def test_geo_script_and_leaflet_css_are_inlined(web):
     assert html.count("<script>") == 5
 
 
+def test_land_script_goes_in_only_when_the_page_has_a_route(web):
+    (build_static.CORE_WEB / "geo.js").write_text("window.ReviewGeo = {a: 1};")
+    (build_static.CORE_WEB / "land.js").write_text("window.REVIEW_LAND = {countries: []};")
+    cfg = make_config(web_dir=web)
+    assert "REVIEW_LAND" not in build_static.render(make_data(["s"]), "BL", cfg)
+    data = make_data(["s"])
+    next(iter(build_static.cards(data, cfg)))["lines"][0]["geo"] = {"candidate": {"type": "FeatureCollection", "features": []}}
+    html = build_static.render(data, "BL", cfg)
+    assert html.index("var STORE = 1;") < html.index("REVIEW_LAND") < html.index("window.ReviewGeo")
+
+
 def test_missing_geo_script_and_leaflet_css_build_as_before(web):
     assert not (build_static.CORE_WEB / "geo.js").exists() and not (build_static.CORE_WEB / "leaflet.css").exists()
     html = build_static.render(make_data(["s"]), "BL", make_config(web_dir=web))

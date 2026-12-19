@@ -9,9 +9,9 @@ The page has no doctype, html, head or body tags of its own: the Artifact tool w
   4. the body of review_core/web/index.html, with its local script and stylesheet tags taken out
   5. the dataset: <script type="application/octet-stream" id="review-blob">, base64 of gzip {data, index, legacy}, where legacy (left out when empty) is legacy_map
   6. <script>window.REVIEW_STATIC = {reviewer, built, ledger_url, logged, tracker}</script>, where tracker is TrackerConfig.page_block() and logged is the ids of page records already in the decision log (logged_ids)
-  7. review_core/web/static_store.js, review_core/web/geo.js, review_core/web/app.js, then the tracker's web/ext.js
+  7. review_core/web/static_store.js, review_core/web/land.js (the maps' gray background, only when the page has a route to draw), review_core/web/geo.js, review_core/web/app.js, then the tracker's web/ext.js
 
-A missing ext.css, ext.js, geo.js or leaflet.css counts as empty. The page refuses route geometry (every line's `geo`) over MAX_GEO_BYTES. The dataset and its reviewer settings come before the scripts so every script can read them as it loads.
+A missing ext.css, ext.js, land.js, geo.js or leaflet.css counts as empty. The page refuses route geometry (every line's `geo`) over MAX_GEO_BYTES. The dataset and its reviewer settings come before the scripts so every script can read them as it loads.
 
 The packed index is {"v": 2, "dirs": [label], "keys": [{rest: entry}]}, the two lists aligned, where rest is the key without its "<dir>::" prefix. A line entry is {k kind, p pid, d default (left out when "accept")}; an item entry is {i kind, p pid, c0 the call the dataset already holds}. A tracker adds fields through config.index_entry (GOGPT: f, the record fields), and through config.index_extras for anything that needs the whole index or dataset (pipelines: concern answers x, the top-level w and cmd). The page refuses a key that is missing from the index, and a tracker's ext.js reads the fields it added from it.
 
@@ -28,8 +28,9 @@ from review_core.config import web_file
 from review_core.store import cards, read_log
 
 CORE_WEB = Path(__file__).resolve().parent / "web"
-CORE_SCRIPTS = ("static_store.js", "geo.js", "app.js")
-OPTIONAL_CORE = ("geo.js", "leaflet.css")   # a core folder without them builds as before
+CORE_SCRIPTS = ("static_store.js", "land.js", "geo.js", "app.js")
+OPTIONAL_CORE = ("land.js", "geo.js", "leaflet.css")   # a core folder without them builds as before
+GEO_ONLY = ("land.js",)          # the maps' gray background (review_core/make_land.py): left out of a page with no route to draw
 MAX_BYTES = 16 * 1024 * 1024          # the Artifact tool's page limit
 MAX_GEO_BYTES = 3 * 1024 * 1024       # every line.geo together (docs/plan.md, "Geo"); past it, publish the geometry as artifact files
 BLOB_ID = "review-blob"
@@ -170,7 +171,8 @@ def render(data, reviewer, config, index=None, title=None, ledger_url="", root=N
     if gb > MAX_GEO_BYTES:
         raise SystemExit(f"the route geometry in this page is {gb / 1048576:.1f} MB, over the {MAX_GEO_BYTES // 1048576} MB limit: "
                          "publish the geometry as artifact files fetched on demand (docs/plan.md, Geo)")
-    scripts = [_inline_js(n, _core(n)) for n in CORE_SCRIPTS if _core(n).strip() or n not in OPTIONAL_CORE]
+    scripts = [_inline_js(n, _core(n)) for n in CORE_SCRIPTS
+               if (_core(n).strip() or n not in OPTIONAL_CORE) and (gb or n not in GEO_ONLY)]
     ext_js = _read(web_file(config, "ext.js"))
     if ext_js.strip():
         scripts.append(_inline_js("ext.js", ext_js))
