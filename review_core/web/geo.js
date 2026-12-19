@@ -24,93 +24,6 @@
   // the artifact page may load images only from itself, so live tiles never reach it: there each route shows the gray
   // picture the build made for it (geo.basemap, review_core/basemap.py) and the page offers no basemap choice
   function isStatic() { return !!window.REVIEW_STATIC; }
-  // the artifact page's background when a route has no picture: country shapes, state or province outlines, large lakes
-  // and place names from Natural Earth, drawn as vectors inside the page (land.js, made by review_core/make_land.py).
-  // Two looks, after Mapbox's light and dark styles; the page's theme picks one and a theme change redraws it.
-  var LAND = null;
-  var LAND_STYLES = {
-    light: {water: "#cad2d3", land: "#f6f6f4", border: "#a9adb0", state: "#d0d3d4", halo: "#ffffff",
-            country: "#5b6165", stateName: "#8b9195", city: "#4a4f53"},
-    dark: {water: "#191a1a", land: "#2c2c2b", border: "#6a6a68", state: "#444443", halo: "#1b1b1b",
-           country: "#b4b4b1", stateName: "#7d7d7a", city: "#c9c9c5"}
-  };
-  function isDark() {
-    var t = "";
-    try { t = document.documentElement.getAttribute("data-theme") || ""; } catch (e) { t = ""; }
-    if (t) return /dark$/.test(t);
-    try { return !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches); } catch (e2) { return false; }
-  }
-  function landStyle() { return LAND_STYLES[isDark() ? "dark" : "light"]; }
-  // {layers, apply(), labels()} or null. `layers` go on the map land first; apply() recolors for the theme; labels() places the names for the view.
-  function landBase(L, map, el) {
-    var d = window.REVIEW_LAND;
-    if (!d || !Array.isArray(d.countries) || !d.countries.length) return null;
-    function feat(type, coords) { return Array.isArray(coords) && coords.length ? {type: "Feature", properties: {}, geometry: {type: type, coordinates: coords}} : null; }
-    if (!LAND) LAND = {countries: feat("MultiPolygon", d.countries), states: feat("MultiLineString", d.states), lakes: feat("MultiPolygon", d.lakes)};
-    var o = {interactive: false, attribution: "Background: Natural Earth"}, namePane = null;
-    if (typeof map.createPane === "function" && typeof L.canvas === "function") {
-      var pane = map.createPane("land");
-      pane.style.zIndex = 250;                // over the tile pane, under the routes
-      pane.style.pointerEvents = "none";
-      o.pane = "land";
-      o.renderer = L.canvas({pane: "land", padding: 0.5});
-      namePane = map.createPane("landNames");
-      namePane.style.zIndex = 450;            // over the routes, as a street map has them; each name has a halo in the land color
-      namePane.style.pointerEvents = "none";
-    }
-    function mk(fc) { var x = {style: {}}; for (var k in o) x[k] = o[k]; return L.geoJSON(fc, x); }
-    var land = mk(LAND.countries), states = LAND.states ? mk(LAND.states) : null, lakes = LAND.lakes ? mk(LAND.lakes) : null;
-    function apply() {
-      var c = landStyle();
-      if (el && el.style) el.style.background = c.water;
-      if (land.setStyle) land.setStyle({stroke: true, color: c.border, weight: 1, fill: true, fillColor: c.land, fillOpacity: 1});
-      if (states && states.setStyle) states.setStyle({color: c.state, weight: 1, fill: false});
-      if (lakes && lakes.setStyle) lakes.setStyle({stroke: true, color: c.state, weight: 1, fill: true, fillColor: c.water, fillOpacity: 1});
-      labels();
-    }
-    // names for the view: Natural Earth's own zoom for each, the more important first, none over another
-    function labels() {
-      if (!namePane || !Array.isArray(d.labels) || typeof map.latLngToLayerPoint !== "function") return;
-      var c = landStyle(), z = map.getZoom(), bounds = map.getBounds(), taken = [], html = "", n = 0;
-      if (typeof z !== "number" || !bounds) return;
-      for (var i = 0; i < d.labels.length && n < 40; i++) {
-        var l = d.labels[i], kind = l[4];
-        if (l[3] > z + 0.5) break;                                  // sorted by zoom
-        if (kind === 0 && z > 6.5) continue;                          // a country's name is noise once the view is inside it
-        if (kind === 1 && z > 9.5) continue;
-        if (!bounds.contains([l[1], l[0]])) continue;
-        var pt = map.latLngToLayerPoint([l[1], l[0]]), size = kind === 2 ? 12 : 11;
-        var w = l[2].length * size * (kind === 2 ? 0.58 : 0.78) + 8, h = size + 8, box = [pt.x - w / 2, pt.y - h / 2, pt.x + w / 2, pt.y + h / 2], hit = false;
-        for (var j = 0; j < taken.length; j++) {
-          var t = taken[j];
-          if (box[0] < t[2] && box[2] > t[0] && box[1] < t[3] && box[3] > t[1]) { hit = true; break; }
-        }
-        if (hit) continue;
-        taken.push(box); n++;
-        html += '<div class="rmap-name rmap-name-' + kind + '" style="left:' + Math.round(pt.x) + "px;top:" + Math.round(pt.y) + "px;color:" +
-          (kind === 0 ? c.country : kind === 1 ? c.stateName : c.city) + ";text-shadow:0 0 2px " + c.halo + ",0 0 2px " + c.halo + ",0 0 3px " + c.halo + '">' + esc(l[2]) + "</div>";
-      }
-      namePane.innerHTML = html;
-    }
-    return {layers: [land].concat(states ? [states] : [], lakes ? [lakes] : []), apply: apply, labels: labels};
-  }
-  // a theme change recolors every drawn land background and its route
-  function retheme() {
-    Object.keys(REG).forEach(function (k) {
-      var r = REG[k];
-      if (!r || !r.map || !r.land) return;
-      try { r.land.apply(); if (r.recolor) r.recolor(); } catch (e) { /* its container is gone */ }
-    });
-  }
-  function watchTheme() {
-    if (watchTheme.on || !isStatic()) return;
-    watchTheme.on = true;
-    try {
-      if (typeof MutationObserver === "function" && document.documentElement) new MutationObserver(retheme).observe(document.documentElement, {attributes: true, attributeFilter: ["data-theme"]});
-      var mq = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)");
-      if (mq && mq.addEventListener) mq.addEventListener("change", retheme);
-    } catch (e) { /* no theme watching here */ }
-  }
   var REG = {};          // id -> {geo, opts, map, base, el, view}
   var PAIRS = {};        // id -> the id its view follows (syncMaps)
   var LOADING = null, IO = null, MO = null;
@@ -201,6 +114,48 @@
     return v || "#2458c6";
   }
 
+  // ---- "open on a map": the route on geojson.io, which draws it on Mapbox's light, dark and satellite maps ----
+  // The artifact page cannot load map tiles, so a card links out instead (a plain link: the page may not open windows).
+  // The route travels in the link itself, gzipped (geojson.io's ?data=gz:<base64url>); until that is ready, or where the
+  // browser cannot gzip, the link carries the plain GeoJSON as a data URL, which geojson.io also reads.
+  var GEOJSON_IO = "https://geojson.io/";
+  function openFeatures(geo, show, label) {
+    var out = [];
+    function add(fc, props) {
+      var ls = lines(fc);       // one feature per route, so geojson.io lists it once
+      if (ls.length) out.push({type: "Feature", properties: props, geometry: ls.length === 1 ? {type: "LineString", coordinates: ls[0]} : {type: "MultiLineString", coordinates: ls}});
+    }
+    if (show !== "candidate" && geo.current) add(geo.current, {name: "now", stroke: "#7a7a74", "stroke-width": 3});
+    if (show !== "current") add(geo.candidate, {name: label || "proposed", stroke: "#2458c6", "stroke-width": 3});
+    return out.length ? {type: "FeatureCollection", features: out} : null;
+  }
+  function plainOpenUrl(fc) { return GEOJSON_IO + "?data=" + encodeURIComponent("data:application/json," + encodeURIComponent(JSON.stringify(fc))); }
+  function gzipOpenUrl(fc) {
+    if (typeof CompressionStream !== "function" || typeof Response !== "function" || typeof btoa !== "function") return Promise.resolve(null);
+    var stream = new Blob([JSON.stringify(fc)]).stream().pipeThrough(new CompressionStream("gzip"));
+    return new Response(stream).arrayBuffer().then(function (buf) {
+      var b = new Uint8Array(buf), s = "";
+      for (var i = 0; i < b.length; i += 8192) s += String.fromCharCode.apply(null, b.subarray(i, i + 8192));
+      return GEOJSON_IO + "?data=gz:" + btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    });
+  }
+  function openLink(id, geo, opts) {
+    var fc = openFeatures(geo || {}, (opts && opts.show) || "both", opts && opts.label);
+    if (!fc) return "";
+    try {
+      gzipOpenUrl(fc).then(function (u) {
+        if (!u) return;
+        var a = document.querySelector('a[data-rmap-open="' + String(id).replace(/["\\]/g, "\\$&") + '"]');
+        if (a) a.setAttribute("href", u);
+        OPEN_URLS[id] = {geo: geo, url: u};
+      }).catch(function () { /* the plain link stays */ });
+    } catch (e) { /* the plain link stays */ }
+    var known = OPEN_URLS[id], href = known && known.geo === geo ? known.url : plainOpenUrl(fc);
+    return '<a class="rmap-open" data-rmap-open="' + esc(id) + '" href="' + esc(href) + '" target="_blank" rel="noopener noreferrer" ' +
+      'title="Open this route on geojson.io, with street, light, dark and satellite maps">open on a map ↗</a>';
+  }
+  var OPEN_URLS = {};
+
   // ---- slots ----
   function mapSlot(id, geo, opts) {
     var r = REG[id];
@@ -211,8 +166,9 @@
       return '<button type="button" class="ghost" data-basemap="' + k + '" aria-pressed="' + (k === cur ? "true" : "false") + '">' + esc(BASEMAPS[k].label) + "</button>";
     }).join("");
     var lab = r.opts.label ? '<span class="rmap-label">' + esc(r.opts.label) + "</span>" : "";
+    var open = openLink(id, geo, r.opts);
     watch();
-    return '<div class="rmap-wrap"><div class="rmap-bar">' + lab + '<span class="rmap-base">' + btns + "</span></div>" +
+    return '<div class="rmap-wrap"><div class="rmap-bar">' + lab + open + '<span class="rmap-base">' + btns + "</span></div>" +
       '<div class="rmap" data-rmap="' + esc(id) + '"><div class="rmap-msg">map loads when it scrolls into view</div></div></div>';
   }
   function watch() {
@@ -254,13 +210,6 @@
       } else { r.baseName = null; r.base = null; }
       // the view is set before any vector layer goes on: Leaflet clips a path against the view and fails without one
       var show = r.opts.show || "both", col = accent(), drawn = [], layers = [];
-      r.land = isStatic() && !r.base ? landBase(L, map, el) : null;
-      if (r.land) {
-        layers = r.land.layers.slice();
-        r.baseName = "land";
-        if (map.options && !map.options.maxZoom) map.options.maxZoom = 15;
-        watchTheme();
-      }
       function route(fc, style, halo) {
         if (!fc || !lines(fc).length) return;
         if (halo) layers.push(L.geoJSON(fc, {style: {color: "#ffffff", weight: style.weight + 4, opacity: 0.75}, interactive: false}));
@@ -268,29 +217,17 @@
         layers.push(gl); drawn.push(gl);
       }
       if (show !== "candidate") route(g.current, {color: "#7a7a74", weight: 3, opacity: 0.95, dashArray: show === "both" ? "6 5" : null}, true);
-      var nBefore = drawn.length;
       if (show !== "current") route(g.candidate, {color: col, weight: 3, opacity: 1}, true);
-      var cand = drawn.length > nBefore ? drawn[drawn.length - 1] : null, dots = [];
       var e = show === "current" ? null : ends(g);
       if (e) {
         [[e.start, g.start_name, "start"], [e.end, g.end_name, "end"]].forEach(function (p) {
-          var dot = L.circleMarker([p[0][1], p[0][0]], {radius: 5, color: "#ffffff", weight: 2, fillColor: col, fillOpacity: 1})
-            .bindTooltip(esc(p[1] ? p[2] + ": " + p[1] : p[2]), {direction: "top"});
-          dots.push(dot); layers.push(dot);
+          layers.push(L.circleMarker([p[0][1], p[0][0]], {radius: 5, color: "#ffffff", weight: 2, fillColor: col, fillOpacity: 1})
+            .bindTooltip(esc(p[1] ? p[2] + ": " + p[1] : p[2]), {direction: "top"}));
         });
       }
       if (r.view) map.setView(r.view.center, r.view.zoom, {animate: false});
       else fit(map, g, drawn);
       layers.forEach(function (x) { x.addTo(map); });
-      if (r.land) {
-        r.recolor = function () {
-          var c = accent();
-          if (cand && cand.setStyle) cand.setStyle({color: c});
-          dots.forEach(function (x) { if (x.setStyle) x.setStyle({fillColor: c}); });
-        };
-        r.land.apply();
-        if (typeof map.on === "function") map.on("zoomend moveend viewreset", r.land.labels);
-      }
       map.on("click", function () { map.scrollWheelZoom.enable(); });
       map.on("mouseout", function () { map.scrollWheelZoom.disable(); });
       map.on("moveend", function () {

@@ -233,24 +233,6 @@ test("on the artifact page a map draws the route's gray picture under the route,
   });
 });
 
-test("on the artifact page a route with no picture draws the gray land background under the route, when the page carries it", function () {
-  var calls = {}, el = slotEl("s3"), L = leaflet(calls);
-  var P = load({L: L, els: [el]});
-  P.ctx.REVIEW_STATIC = {};
-  P.ctx.REVIEW_LAND = {countries: [[[[0, 0], [30, 0], [30, 30], [0, 30], [0, 0]]]], states: [[[10, 0], [10, 30]]]};
-  P.geo.mapSlot("s3", {candidate: {features: [{geometry: {type: "LineString", coordinates: [[10, 20], [12, 22]]}}]}, bbox: [10, 20, 12, 22]});
-  P.geo.scan();
-  return later().then(function () {
-    assert.equal(el.getAttribute("data-drawn"), "yes");
-    assert.equal(calls.tileLayer, undefined);
-    assert.equal(calls.geoJSON.length, 4, "land, state outlines, then the route's halo and line");
-    assert.equal(calls.geoJSON[0][0].geometry.type, "MultiPolygon");
-    assert.equal(calls.geoJSON[0][1].interactive, false);
-    assert.equal(calls.geoJSON[1][0].geometry.type, "MultiLineString");
-    assert.equal(calls.early, undefined, "nothing is added before the map has a view");
-  });
-});
-
 test("on the artifact page a route whose picture is not uploaded draws with no basemap", function () {
   var calls = {}, el = slotEl("s2"), L = leaflet(calls);
   L.imageOverlay = function () { calls.imageOverlay = true; return {addTo: function () { return this; }}; };
@@ -371,4 +353,27 @@ test("StaticStore.saveFile without the artifact runtime clicks a download link a
     assert.equal(name, "P2.geojson");
     assert.deepEqual(clicked, ["P2.geojson"]);
   });
+});
+
+test("a map slot links out to geojson.io with the route in the link", function () {
+  var P = load();
+  var geo = {candidate: {features: [{geometry: {type: "LineString", coordinates: [[10, 20], [12, 22]]}}]},
+             current: {features: [{geometry: {type: "MultiLineString", coordinates: [[[9, 19], [11, 21]]]}}]}, bbox: [9, 19, 12, 22]};
+  function linked(html) {
+    var m = /<a class="rmap-open"[^>]* href="([^"]+)"/.exec(html);
+    assert.ok(m, "no open link in " + html);
+    var u = new URL(m[1].replace(/&amp;/g, "&"));
+    assert.equal(u.origin + u.pathname, "https://geojson.io/");
+    var d = u.searchParams.get("data");
+    assert.ok(d.indexOf("data:application/json,") === 0);
+    return JSON.parse(decodeURIComponent(d.slice("data:application/json,".length)));
+  }
+  assert.match(P.geo.mapSlot("a", geo, {show: "candidate"}), /target="_blank"/);
+  var only = linked(P.geo.mapSlot("a", geo, {show: "candidate", label: "proposed"}));
+  assert.equal(only.features.length, 1);
+  assert.deepEqual(stub.plain(only.features[0].geometry.coordinates), [[10, 20], [12, 22]]);
+  assert.equal(only.features[0].properties.name, "proposed");
+  var both = linked(P.geo.mapSlot("b", geo, {show: "both"}));
+  assert.deepEqual(both.features.map(function (f) { return f.properties.name; }), ["now", "proposed"]);
+  assert.equal(P.geo.mapSlot("c", {bbox: [0, 0, 1, 1]}, {}).indexOf("rmap-open"), -1, "no route, no link");
 });
