@@ -811,7 +811,7 @@
       "The card opens on the major changes. The minor ones have their own tab, and <b>everything</b> shows both.</li>" +
       "<li><b>Accept buttons on the card:</b> <b>accept all minor changes</b>, <b>accept all high-conf changes</b> and <b>accept all changes</b> accept every undecided change of that kind on the pipeline that the filters show. A rival candidate is always left for you to decide by hand.</li>" +
       "<li><b>Color:</b> green means well sourced, yellow means one source or partial, and red means weak. <b>unrated</b> means no rating. Green changes default to accept; the rest default to hold.</li>" +
-      "<li><b>Filters:</b> decision, kind (what the change does), severity (major or minor) and search sit in the bar at the top. <b>more filters</b> holds class, column, batch, confidence and decided by, and <b>reset</b> clears them all. " +
+      "<li><b>Filters:</b> decision and search sit in the bar at the top. <b>more filters</b> holds kind (what the change does), severity (major or minor), class, column, batch, confidence and decided by, and <b>reset</b> clears them all. " +
       "<b>hide done</b>, next to more filters, drops the pipelines with nothing left to decide.</li>" +
       "<li><b>Items</b> tab: concerns and notes the researcher raised. They take a call and a note, but they never write to the sheet.</li>" +
       "</ul>" +
@@ -965,6 +965,10 @@
       },
       selectFilters: ["severity", "class_out"],
       initFilters: function () {
+        // kind and severity sit behind "more filters", first in the box (Baird 2026-12-19); their chips say when either is set
+        var more = $("more-filters"), kindL = $("f-kind").closest("label"), sevL = $("f-severity").closest("label");
+        more.insertBefore(kindL, more.firstChild);
+        more.insertBefore(sevL, kindL.nextSibling);
         // "unanswered concerns" is an item filter: it selects the concern kind, and clears when the kind leaves
         $("f-kind").onchange = function () {
           var fs = FS();
@@ -1005,6 +1009,8 @@
       activeChips: function (add, where) {
         var fs = FS();
         if (where === "before") {
+          if (fs.kind) add("kind", "kind: " + (A.KIND_LABEL[fs.kind] || classLabel(fs.kind)), true);
+          if (fs.severity) add("severity", "severity: " + fs.severity, true);
           if (fs.class_out) add("class_out", "class: " + classLabel(fs.class_out), true);
           return;
         }
