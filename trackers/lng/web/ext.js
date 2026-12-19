@@ -97,7 +97,7 @@
       if (!box) return;
       var all = A.cards(), c = {suggestions: {n: 0, open: 0}, "new": {n: 0, open: 0}};
       S.visible.forEach(function (i) {
-        var p = all[i], done = p.lines.length > 0 && !p.lines.some(A.isOpen), k = c[qtabOf(p)];
+        var p = all[i], done = A.cardDone(p), k = c[qtabOf(p)];     // the core's test, so the counts agree with what "hide done" leaves in the list
         if (S.hideDone && done && i !== S.pin) return;
         k.n++;
         if (!done) k.open++;
@@ -108,12 +108,17 @@
           t[1] + ' <span class="n">' + k.n + "</span></button>";
       }).join("");
     }
+    // the first card the tab lists: one "hide done" leaves out is skipped, so going back to a tab never reopens a finished vessel
+    var EMPTY_OPEN = false;
+    function firstInQueue() { return S.visible.filter(function (i) { return inQueue(A.cards()[i]) && !A.queueHides(i); })[0]; }
     function onQtabClick(e) {
       var b = e.target.closest("button[data-qtab]");
-      if (!b || b.getAttribute("data-qtab") === QTAB) return;
+      if (!b) return;
+      if (b.getAttribute("data-qtab") === QTAB && (S.pipe < 0 || !A.queueHides(S.pipe))) return;   // the open tab again: only when its open card is one the list leaves out
       setQtab(b.getAttribute("data-qtab"));
-      var first = S.visible.filter(function (i) { return inQueue(A.cards()[i]); })[0];
-      if (first != null) A.selectPipe(first); else A.renderQueue();
+      var first = firstInQueue();
+      if (first != null) A.selectPipe(first);
+      else { EMPTY_OPEN = true; S.panel = null; S.pipe = -1; S.line = -1; A.renderQueue(); A.renderCard(); }   // nothing left on the tab: its note, not the card of the tab before
       $("pipes").scrollTop = 0;
     }
 
@@ -495,7 +500,15 @@
       // the queue lists one tab at a time; opening a card from the other tab (a link, a search hit) switches to it
       renderQueue: function () { renderQtabs(); return false; },
       queueShows: inQueue,
+      emptyOpen: function () { return EMPTY_OPEN && firstInQueue() == null; },
+      // a tab with no card at all under the filters says so; with "hide done" on, the core's "every vessel in view is done" note stands
+      emptyNote: function () {
+        if (S.hideDone || S.visible.some(function (i) { return inQueue(A.cards()[i]); })) return "";
+        return QTAB === "new" ? "<b>No new vessels.</b><br>The batches propose no new rows under the current filters."
+          : "<b>Nothing to decide.</b><br>No vessel in the backend has a change or item under the current filters. New rows are on the new tab.";
+      },
       beforeSelect: function (p) {
+        EMPTY_OPEN = false;
         if (!p || inQueue(p)) return false;
         setQtab(qtabOf(p));
         return true;

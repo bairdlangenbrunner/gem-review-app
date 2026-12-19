@@ -418,3 +418,27 @@ test("the left list has two tabs: suggestions (vessels in the backend, items) an
     assert.match(P.$("pipes").innerHTML, /Arctic Spirit/);
   });
 });
+
+test("with hide done on, leaving a tab whose vessels are all done and coming back shows the done note, not a finished vessel", function () {
+  var P = page();
+  return P.booted.then(function () {
+    var A = P.app.api;
+    A.S.hideDone = true;
+    var V1 = A.cards().map(function (p) { return p.pid; }).indexOf("V1");
+    A.cards()[V1].lines.forEach(function (l) { l.reviewed = true; l.decision = "accept"; });
+    A.refilter(true);
+    assert.equal(A.S.pipe, -1);
+    assert.match(P.$("card").innerHTML, /Every vessel in view is done/);
+    function click(t) {
+      var btn = {getAttribute: function () { return t; }};
+      P.$("qtabs")._listeners.click.forEach(function (fn) { fn({target: {closest: function () { return btn; }}}); });
+    }
+    click("new");
+    assert.match(P.$("pipes").innerHTML, /Hull 5 \(Jiangnan\)/);
+    click("suggestions");
+    assert.equal(A.S.pipe, -1);
+    assert.doesNotMatch(P.$("pipes").innerHTML, /Arctic Spirit/);
+    assert.doesNotMatch(P.$("card").innerHTML, /Arctic Spirit/);
+    assert.match(P.$("card").innerHTML, /Every vessel in view is done/);
+  });
+});
