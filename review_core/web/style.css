@@ -628,13 +628,19 @@ button.copybtn:hover, button.copybtn:focus-visible { opacity: 1; color: var(--ac
 .rmap-bar button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 .rmap { height: 300px; border: 1px solid var(--line); background: var(--bg); position: relative; z-index: 0; }
 .rmap .rmap-msg { padding: 120px 8px; text-align: center; font-size: 13px; color: var(--muted); }
-.rmap .leaflet-control-attribution { font-size: 10px; }
+.rmap .leaflet-control-attribution { font-size: 10px; background: color-mix(in srgb, var(--panel) 80%, transparent); color: var(--muted); }
+.rmap .leaflet-control-attribution a { color: var(--muted); }
+/* place names on the land background (geo.js landBase): countries and states in small spaced capitals, cities plain */
+.rmap .rmap-name { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; font: 500 12px/1 system-ui, -apple-system, "Segoe UI", sans-serif; }
+.rmap .rmap-name-0 { font-size: 11px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; }
+.rmap .rmap-name-1 { font-size: 10px; letter-spacing: .14em; text-transform: uppercase; }
+.rmap .leaflet-zoom-anim .leaflet-landNames-pane { visibility: hidden; }
 /* the zoom buttons, in the page's own look: Leaflet's touch style gives them a thick translucent frame and a monospace bold sign */
-.rmap.leaflet-container .leaflet-control-zoom.leaflet-bar { border: 1px solid #c9c9c3; border-radius: 6px; box-shadow: none; overflow: hidden; background-clip: border-box; }
-.rmap.leaflet-container .leaflet-control-zoom.leaflet-bar a { width: 28px; height: 28px; line-height: 26px; font: 400 18px/26px system-ui, -apple-system, "Segoe UI", sans-serif; text-indent: 0; color: #1d1d1b; background: #ffffff; border-radius: 0; border-bottom: 1px solid #deded8; }
+.rmap.leaflet-container .leaflet-control-zoom.leaflet-bar { border: 1px solid var(--line); border-radius: 6px; box-shadow: none; overflow: hidden; background-clip: border-box; }
+.rmap.leaflet-container .leaflet-control-zoom.leaflet-bar a { width: 28px; height: 28px; line-height: 26px; font: 400 18px/26px system-ui, -apple-system, "Segoe UI", sans-serif; text-indent: 0; color: var(--ink); background: var(--panel); border-radius: 0; border-bottom: 1px solid var(--line); }
 .rmap.leaflet-container .leaflet-control-zoom.leaflet-bar a:last-child { border-bottom: 0; }
-.rmap.leaflet-container .leaflet-control-zoom.leaflet-bar a:hover, .rmap.leaflet-container .leaflet-control-zoom.leaflet-bar a:focus { background: #f1f1ee; color: #2458c6; }
-.rmap.leaflet-container .leaflet-control-zoom.leaflet-bar a.leaflet-disabled { color: #b8b8b2; background: #f7f7f5; }
+.rmap.leaflet-container .leaflet-control-zoom.leaflet-bar a:hover, .rmap.leaflet-container .leaflet-control-zoom.leaflet-bar a:focus { background: var(--bg); color: var(--accent); }
+.rmap.leaflet-container .leaflet-control-zoom.leaflet-bar a.leaflet-disabled { color: var(--muted); background: var(--bg); opacity: .7; }
 .rpair { margin-top: 8px; max-width: 1100px; }
 .rpair-bar { display: flex; gap: 2px; font-size: 12px; }
 .rpair-bar button { font-size: 12px; min-height: 0; padding: 2px 8px; }

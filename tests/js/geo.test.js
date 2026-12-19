@@ -245,7 +245,7 @@ test("on the artifact page a route with no picture draws the gray land backgroun
     assert.equal(calls.tileLayer, undefined);
     assert.equal(calls.geoJSON.length, 4, "land, state outlines, then the route's halo and line");
     assert.equal(calls.geoJSON[0][0].geometry.type, "MultiPolygon");
-    assert.equal(calls.geoJSON[0][1].style.fill, true);
+    assert.equal(calls.geoJSON[0][1].interactive, false);
     assert.equal(calls.geoJSON[1][0].geometry.type, "MultiLineString");
     assert.equal(calls.early, undefined, "nothing is added before the map has a view");
   });
