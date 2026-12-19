@@ -179,12 +179,25 @@
       return (p.segments || []).map(function (s) { return String(s.segment || "").trim(); })
         .filter(function (n) { if (!n || seen[n]) return false; seen[n] = 1; return true; });
     }
-    // a new pipeline card: say whether the sheet already has a pipeline of this name, and link its wiki page
+    // a new pipeline card: say whether the sheet already has a pipeline of this name, and link its wiki page.
+    // A candidate segment of a pipeline already on the sheet lists the other segments plainly, with each
+    // distinct wiki page once; only a match on the same segment (or a candidate with no segment) is a warning.
     function existingHtml(ex) {
-      var out = (ex.matches || []).map(function (m) {
-        return '<b class="warnname">already on the sheet: ' + esc(m.pid) + (m.name ? " " + esc(m.name) : "") + " (row " + esc(m.sheet_row) + ")</b>" +
+      var ms = ex.matches || [];
+      var same = ms.filter(function (m) { return m.same_segment !== false; });
+      var others = ms.filter(function (m) { return m.same_segment === false; });
+      var out = same.map(function (m) {
+        return '<b class="warnname">already on the sheet: ' + esc(m.pid) + (m.name ? " " + esc(m.name) : "") +
+          (m.segment ? " / " + esc(m.segment) : "") + " (row " + esc(m.sheet_row) + ")</b>" +
           (m.wiki ? ' <a href="' + esc(m.wiki) + '" target="_blank" rel="noopener">its wiki ↗</a>' : "");
       });
+      if (others.length) {
+        var wikis = [];
+        others.forEach(function (m) { if (m.wiki && wikis.indexOf(m.wiki) < 0) wikis.push(m.wiki); });
+        out.push("same pipeline, other segments" + (others[0].name ? " of " + esc(others[0].name) : "") + ": " +
+          others.map(function (m) { return esc(m.pid) + " " + esc(m.segment || "(no segment name)") + " (row " + esc(m.sheet_row) + ")"; }).join(", ") +
+          wikis.map(function (w) { return ' <a href="' + esc(w) + '" target="_blank" rel="noopener">its wiki ↗</a>'; }).join(""));
+      }
       if (ex.wiki_staged) out.push('<a href="' + esc(ex.wiki_staged) + '" target="_blank" rel="noopener">staged wiki page ↗</a>');
       return out.length ? out.join(" · ") : "no pipeline of this name on the sheet";
     }
