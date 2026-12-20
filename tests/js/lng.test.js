@@ -393,3 +393,52 @@ test("hide done drops the decided lines inside the open vessel card, and show th
     assert.ok(P.$("card").innerHTML.indexOf('id="line-' + done._i + '"') > 0, "show them: the decided line is back");
   });
 });
+
+test("the left list has two tabs: suggestions (vessels in the backend, items) and new (new rows); opening a card switches to its tab", function () {
+  var P = page();
+  return P.booted.then(function () {
+    var A = P.app.api;
+    A.S.hideDone = false;
+    A.renderQueue();
+    var tabs = P.$("qtabs").innerHTML;
+    assert.match(tabs, /data-qtab="suggestions" aria-selected="true"[^>]*>suggestions <span class="n">1<\/span>/);   // Arctic Spirit; the items card is not listed under the default filters
+    assert.match(tabs, /data-qtab="new" aria-selected="false"[^>]*>new <span class="n">1<\/span>/);
+    var html = P.$("pipes").innerHTML;
+    assert.match(html, /Arctic Spirit/);
+    assert.doesNotMatch(html, /Hull 5 \(Jiangnan\)/);
+    A.selectPipe(A.cards().map(function (p) { return p.pid; }).indexOf("c:a:7"));
+    assert.match(P.$("qtabs").innerHTML, /data-qtab="new" aria-selected="true"/);
+    html = P.$("pipes").innerHTML;
+    assert.match(html, /Hull 5 \(Jiangnan\)/);
+    assert.doesNotMatch(html, /Arctic Spirit/);
+    // the stub finds nothing inside an element, so the tab bar's click listener gets a button-shaped target
+    var btn = {getAttribute: function () { return "suggestions"; }};
+    P.$("qtabs")._listeners.click.forEach(function (fn) { fn({target: {closest: function () { return btn; }}}); });
+    assert.match(P.$("qtabs").innerHTML, /data-qtab="suggestions" aria-selected="true"/);
+    assert.match(P.$("pipes").innerHTML, /Arctic Spirit/);
+  });
+});
+
+test("with hide done on, leaving a tab whose vessels are all done and coming back shows the done note, not a finished vessel", function () {
+  var P = page();
+  return P.booted.then(function () {
+    var A = P.app.api;
+    A.S.hideDone = true;
+    var V1 = A.cards().map(function (p) { return p.pid; }).indexOf("V1");
+    A.cards()[V1].lines.forEach(function (l) { l.reviewed = true; l.decision = "accept"; });
+    A.refilter(true);
+    assert.equal(A.S.pipe, -1);
+    assert.match(P.$("card").innerHTML, /Every vessel in view is done/);
+    function click(t) {
+      var btn = {getAttribute: function () { return t; }};
+      P.$("qtabs")._listeners.click.forEach(function (fn) { fn({target: {closest: function () { return btn; }}}); });
+    }
+    click("new");
+    assert.match(P.$("pipes").innerHTML, /Hull 5 \(Jiangnan\)/);
+    click("suggestions");
+    assert.equal(A.S.pipe, -1);
+    assert.doesNotMatch(P.$("pipes").innerHTML, /Arctic Spirit/);
+    assert.doesNotMatch(P.$("card").innerHTML, /Arctic Spirit/);
+    assert.match(P.$("card").innerHTML, /Every vessel in view is done/);
+  });
+});
