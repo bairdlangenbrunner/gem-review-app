@@ -116,6 +116,8 @@ table.pair.units tr.due td { font-weight: 600; background: color-mix(in srgb, va
 
 /* the plant type menu sits after the search bar: no divider of its own */
 #f-dc.ptype { border-right: 0; padding-right: 0; }
+/* the IRP box sits indented under primary power */
+#f-dc label.check.sub { padding-left: 1.6em; }
 
 
 /* the link in a card head to the status questions on the items tab: a filled button so the researcher sees it (2026-12-11) */

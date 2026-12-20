@@ -499,6 +499,25 @@ test("the plant type menu splits backup and emergency power from primary power",
   });
 });
 
+test("the IRP box under primary power hides findings from utility resource plans", function () {
+  var d = dataset();
+  d.plants[0].lines.forEach(function (l) { l.irp = true; });           // every L1 record comes from a plan
+  var P = page(d);
+  return P.booted.then(function () {
+    var A = P.app.api, shown = function () { return A.S.visible.map(function (i) { return A.cards()[i].pid; }); };
+    A.FS.status = []; A.FS.decision = ""; A.refilter(true);
+    assert.match(P.$("f-dc").innerHTML, /value="other" checked> primary power[^<]*<\/label><label class="check sub"[^>]*><input type="checkbox" data-irp="1" checked> IRP \(1 card\)/);
+    assert.ok(shown().indexOf("L1") >= 0);
+    A.FS.noirp = true; A.refilter(true);
+    assert.equal(shown().indexOf("L1"), -1);
+    assert.ok(shown().length > 0);
+    assert.match(P.$("active-filters").innerHTML, /IRP records hidden/);
+    assert.match(P.$("f-dc").innerHTML, /data-irp="1"> IRP/);
+    A.FS.dc = "dc"; A.refilter(true);                                       // primary power off: the IRP box is grayed out
+    assert.match(P.$("f-dc").innerHTML, /data-irp="1" disabled> IRP/);
+  });
+});
+
 test("a data center running its generators as non-emergency power counts as a power plant, and a plant with both kinds of unit is under both", function () {
   var d = dataset();
   d.plants[2].lines[0].proposed_values = {"Backup Power": "no"};         // prime power at a data center
@@ -962,5 +981,26 @@ test("a methods button sits next to guide (the shared how to) and opens the rese
     assert.match(html, /<h3>how each state or country is researched<\/h3>/);
     ["Start from the database", "Prove the sources open", "Collect every lead", "Research every plant", "Decide what is new", "Check, then build this page", "US states and countries"].forEach(function (h) { assert.match(html, new RegExp(h)); });
     assert.doesNotMatch(html, /—|&mdash;|&rarr;/);       // plain notes: no em-dashes or arrows
+  });
+});
+
+test("a state filter saved under the older key (country, states, quarter) is restored after a state is added to the page, then kept under the page's own key", function () {
+  var ls = stub.memoryStorage();
+  ls.setItem("review-route:United States|Maryland|q4-2026", "#/?st=Maryland");
+  var data = dataset();
+  data.scope.states = ["Maryland", "Texas"];         // the page gained a state since the filter was saved
+  var store = {
+    caps: {decide: true, item: true},
+    whoami: function () { return Promise.resolve("BL"); },
+    load: function () { return Promise.resolve(data); },
+    decide: function () { return Promise.resolve([]); },
+    item: function () { return Promise.resolve([]); },
+    flag: function () { return Promise.resolve([]); }
+  };
+  var P = stub.page({globals: {StaticStore: store, localStorage: ls, REVIEW_STATIC: {reviewer: "BL", reviewer_name: "Baird Langenbrunner"}},
+                     before: [[GEO_JS, "geo.js"]], after: [[GOGPT_EXT, "ext.js"]]});
+  return P.booted.then(function () {
+    assert.deepEqual(plain(P.app.api.FS.state), ["Maryland"]);
+    assert.match(ls.getItem("review-page-route:gogpt|United States|Baird Langenbrunner") || "", /st=Maryland/);
   });
 });

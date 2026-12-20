@@ -403,17 +403,23 @@
     var DC_LABEL = {dc: "backup and emergency power", other: "primary power"};
     var DC_TIP = {dc: "engine or turbine fleets kept for outages: units marked Backup Power yes, and gas-fired data centers (QC/Country checklist row 39, US only) that do not say Backup Power no",
                   other: "plants that run as a main supply, whether to the grid, an industrial site or a data center: a data center whose generators are non-emergency (prime or bridge power, Backup Power no) is here"};
+    var IRP_TIP = "findings from a utility integrated resource plan (the IRP chip). Untick to hide them and see primary power without the plan records";
     function renderPlantType() {
       var box = $("f-dc");
       if (!box) return;
-      var fs = FS(), q = fs.q.trim().toLowerCase(), mode = dcMode(fs.dc), was = box.querySelector("details"), open = was && was.open, n = {dc: 0, other: 0};
+      var fs = FS(), q = fs.q.trim().toLowerCase(), mode = dcMode(fs.dc), was = box.querySelector("details"), open = was && was.open, n = {dc: 0, other: 0, irp: 0};
       plants().forEach(function (p) {
-        if (!p.lines.concat(p.items).some(function (o) { return A.match(o, p, fs, "dc", q); })) return;
+        var recs = p.lines.concat(p.items);
+        if (recs.some(function (o) { return A.match(o, p, fs, "irp", q); }) && recs.some(function (o) { return o.irp; })) n.irp++;
+        if (!recs.some(function (o) { return A.match(o, p, fs, "dc", q); })) return;
         backupSides(p).forEach(function (k) { n[k]++; });
       });
+      // the IRP box sits under primary power: unticked, every record from a utility resource plan drops out (Baird 2026-12-15)
+      var primaryOn = !mode || mode === "other";
       box.innerHTML = '<details class="cdrop"' + (open ? " open" : "") + '><summary' + tipAttrs("show backup and emergency power, primary power, or both") + '>plant type' + (mode ? ' <span class="n">1 of 2</span>' : "") + '</summary><div class="cmenu">' +
         ["dc", "other"].map(function (k) {
-          return '<label class="check"' + tipAttrs(DC_TIP[k]) + '><input type="checkbox" value="' + k + '"' + (!mode || mode === k ? " checked" : "") + "> " + DC_LABEL[k] + " (" + plural(n[k], "card") + ")</label>";
+          return '<label class="check"' + tipAttrs(DC_TIP[k]) + '><input type="checkbox" value="' + k + '"' + (!mode || mode === k ? " checked" : "") + "> " + DC_LABEL[k] + " (" + plural(n[k], "card") + ")</label>" +
+            (k === "other" ? '<label class="check sub"' + tipAttrs(IRP_TIP) + '><input type="checkbox" data-irp="1"' + (fs.noirp ? "" : " checked") + (primaryOn ? "" : " disabled") + "> IRP (" + plural(n.irp, "card") + ")</label>" : "");
         }).join("") + "</div></details>";
     }
     function captiveStats() {
@@ -1190,7 +1196,7 @@
         "<li><b>Checklist:</b> every change and item is sorted into one of the groups of the GOGPT QC/Country checklist (the dashed chip with the group's name, such as \"status and timeline\"; hover it for the rows it ticks). " +
         "The <b>checklist</b> menu under <b>more filters</b> shows one group at a time, decided or not.</li>" +
         "<li><b>Validation report:</b> a gray box headed <b>The database's validation report says</b> means the change answers an error on GEM's validation report. A <b>validation fix</b> chip means it carries a value and a source: accept it and the value is typed into the web form.</li>" +
-        "<li><b>Filters:</b> the <b>country</b>, <b>state</b> and <b>status</b> menus, decision and search sit in the bar at the top. The <b>plant type</b> menu splits backup and emergency power from primary power, meaning plants that run as a main supply to the grid, an industrial site or a data center; a data center whose generators run as non-emergency prime or bridge power counts as primary power. " +
+        "<li><b>Filters:</b> the <b>country</b>, <b>state</b> and <b>status</b> menus, decision and search sit in the bar at the top. The <b>plant type</b> menu splits backup and emergency power from primary power, meaning plants that run as a main supply to the grid, an industrial site or a data center; a data center whose generators run as non-emergency prime or bridge power counts as primary power. The <b>IRP</b> box under primary power hides every finding from a utility resource plan when unticked. " +
         "<b>more filters</b> holds kind, checklist, attribute, batch, confidence and decided by, and <b>reset</b> clears them all. <b>hide done</b> drops the plants with nothing left to decide.</li>" +
         "</ul>" +
         "<h4>your four calls</h4>" +
@@ -1344,7 +1350,7 @@
       hideFields: ["headline", "gem_unit_id", "unit_name", "group", "group_label", "checks", "monitor_kind", "lead_for", "pm_flag", "pm_note", "pm_by", "duplicate_of", "concern_type_raw", "plant_name", "validation_errors", "validation_fix", "proposed_value", "ready", "question", "finding", "merged_from", "recommendation_raw"],
       itemFacets: ["group"],
       store: {flag: "/api/flag"},
-      QK: {decision: "d", kind: "k", group: "g", tier: "t", dir: "dir", column: "col", q: "q", country: "c", state: "st", status: "sts", dc: "dc", by: "by", captive: "cap"},
+      QK: {decision: "d", kind: "k", group: "g", tier: "t", dir: "dir", column: "col", q: "q", country: "c", state: "st", status: "sts", dc: "dc", noirp: "nirp", by: "by", captive: "cap"},
       routeEmpty: "all",         // every status (or country, state) ticked is written as "all" in the address, since the status default is not empty
 
       slots: {
@@ -1357,7 +1363,7 @@
       },
 
       // ---- filters ----
-      defaults: function () { return {group: "", country: [], state: [], status: devDefault(), dc: "", captive: false}; },
+      defaults: function () { return {group: "", country: [], state: [], status: devDefault(), dc: "", noirp: false, captive: false}; },
       // items (questions, watch items, entity checks) sit beside the edits whenever a checklist group is on;
       // on an addition or watch card the items ARE the card, so they stay in view whatever the filters say
       itemsInView: function (fs, o, p) { return !!(fs.group || fs.captive || (p && cardKind(p) !== "plant")); },
@@ -1367,6 +1373,7 @@
         if (skip !== "country" && fs.country.length && fs.country.indexOf(p.country) < 0) return false;
         if (skip !== "state" && fs.state.length && fs.state.indexOf(p.state) < 0) return false;
         if (skip !== "dc" && dcMode(fs.dc) && backupSides(p).indexOf(dcMode(fs.dc)) < 0) return false;
+        if (skip !== "irp" && fs.noirp && o.irp) return false;
         if (skip !== "status" && fs.status.length && !statusOn(p, fs.status)) return false;
         return true;
       },
@@ -1460,8 +1467,9 @@
           setStatus();
         };
         // the plant type menu: both ticked or none ticked shows every plant (unticking the last box ticks both again)
-        $("f-dc").onchange = function () {
-          var on = Array.prototype.filter.call(this.querySelectorAll("input[type=checkbox]"), function (i) { return i.checked; }).map(function (i) { return i.value; });
+        $("f-dc").onchange = function (e) {
+          if (e && e.target && e.target.getAttribute && e.target.getAttribute("data-irp")) { FS().noirp = !e.target.checked; A.changed(); return; }
+          var on = Array.prototype.filter.call(this.querySelectorAll("input[type=checkbox]:not([data-irp])"), function (i) { return i.checked; }).map(function (i) { return i.value; });
           FS().dc = on.length === 1 ? on[0] : "";
           A.changed();
         };
@@ -1501,6 +1509,7 @@
           if (fs.kind) chipFn("kind", "kind: " + (KIND_LABEL[fs.kind] || fs.kind), true);
           if (fs.group) chipFn("group", "checklist: " + groupLabel(fs.group), true);
           if (dcMode(fs.dc)) chipFn("dc", "plant type: " + DC_LABEL[dcMode(fs.dc)], false);
+          if (fs.noirp) chipFn("noirp", "IRP records hidden", false);
           if (fs.captive) chipFn("captive", "captive power (rows " + CAPTIVE_ROWS.join(", ") + ")", false);
         }
       },
@@ -1768,7 +1777,15 @@
       // ---- help, routing, boot ----
       info: info,
       expose: {chromeText: chromeText},      // window.ReviewApp.chromeText(card): the Claude in Chrome message, for tests
-      routeKey: function (data) { var c = (data && data.scope) || {}; return "review-route:" + [c.country || "", (c.states || []).join(","), c.quarter || ""].join("|"); },
+      // the saved filters (country, state, status...) and open card, per page: keyed on the page's reviewer, not on its list of states or quarters,
+      // so adding a state or rebuilding the page keeps them (Baird 2026-12-15). A route saved under the older key (country|states|quarter) is read once and carried over.
+      routeKey: function (data) { var c = (data && data.scope) || {}, cfg = window.REVIEW_STATIC || {}; return "review-page-route:gogpt|" + (c.country || "") + "|" + (cfg.reviewer_name || cfg.reviewer || ""); },
+      legacyRouteKeys: function (data) {
+        var c = (data && data.scope) || {}, pre = "review-route:" + (c.country || "") + "|";
+        var out = [pre + [(c.states || []).join(","), c.quarter || ""].join("|")];
+        try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf(pre) === 0 && out.indexOf(k) < 0) out.push(k); } } catch (e) { /* storage blocked */ }
+        return out;
+      },
       // the filter state was made before this file registered its keys: start it again with them
       onInit: function () { A.FS = A.defaults(); },
       onBoot: function (data) {

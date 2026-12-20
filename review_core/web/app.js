@@ -1744,7 +1744,14 @@
     var c = (D && D.scope) || {};
     return "review-route:" + (T.id || T.name || TB.name || "") + ":" + (c.id || "");
   }
-  function savedRoute() { try { return localStorage.getItem(routeKey()) || ""; } catch (e) { return ""; } }
+  // T.legacyRouteKeys(data): older keys a tracker kept the route under, read when the current key has nothing, so a key change never loses a saved filter
+  function savedRoute() {
+    try {
+      var v = localStorage.getItem(routeKey()) || "";
+      (v || !T.legacyRouteKeys ? [] : T.legacyRouteKeys(D) || []).some(function (k) { v = localStorage.getItem(k) || ""; return !!v; });
+      return v;
+    } catch (e) { return ""; }
+  }
   function saveRoute(h) { try { localStorage.setItem(routeKey(), h); } catch (e) { /* storage blocked */ } }
   var RESTORED = false;
   function writeRoute(replace) {
