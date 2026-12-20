@@ -17,3 +17,7 @@ table.rowdata tr.ref td { border-top-style: dashed; }   /* a new row's "X [ref]"
 .qtabs { margin: 0; padding: 6px 10px 0; flex: 0 0 auto; }
 .qtabs button { font-size: 14px; }
 .qtabs button .n { color: var(--muted); font-weight: 400; }
+
+/* a duplicate call's rows side by side: the row the call deletes is tinted */
+table.dupcmp th { text-align: left; font-weight: 600; }
+table.dupcmp tr.drop td { background: color-mix(in srgb, var(--warn, #b8860b) 10%, transparent); }
