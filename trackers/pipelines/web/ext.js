@@ -142,9 +142,18 @@
     // a dataset built before line severity existed parks every line on the major tab; a sticky banner says to rebuild it
     var STALE = "this dataset was built before line severity existed, so every line sits on the major tab. " +
                 "Rebuild it: restart the server without --no-build, or republish the dataset for the Google page.";
+    // the fuel filter follows the sheet tab a card comes from. Its values stay "gas" and "oil" (saved routes and links keep working),
+    // but the Oil/NGL tab is shown as "liquid": crude, NGL, refined products and the other liquids it holds (Baird 2026-12-18)
     var FUELS = ["gas", "oil"];
+    var FUEL_LABEL = {gas: "gas", oil: "liquid"};
+    var FUEL_TIP = {gas: "pipelines on the Gas tab", oil: "pipelines on the Oil/NGL tab: crude oil, NGL, refined products and other liquids"};
     var NO_COUNTRY = "(none)";   // FS.country and FS.fuel sentinel: every box unticked, so nothing matches (empty = no filter)
     var CQ = "";                 // the country menu's search text
+    // the queue tabs, as on the GOGPT page (Baird 2026-12-18): "suggestions" (pipelines in the sheet, owner spellings, scope items) or
+    // "new" (candidates not in the sheet), and the new tab's sub-tabs: "rows" (a new row to add) or "leads" (discovery leads only)
+    var QTAB = "suggestions", NEWSUB = "rows", EMPTY_OPEN = false;
+    try { if (localStorage.getItem("review-pipelines-qtab") === "new") QTAB = "new"; } catch (e) { /* ignore */ }
+    try { if (localStorage.getItem("review-pipelines-newsub") === "leads") NEWSUB = "leads"; } catch (e) { /* ignore */ }
 
     // ---- small helpers ----
     function origDir(d) { return String(d || "").split("/").pop(); }
@@ -164,17 +173,31 @@
     }
     function classLabel(v) { return String(v).toLowerCase().replace(/_/g, " "); }
     // distinct non-empty segment names of a pipeline, in sheet order
+    var BULK_BUTTONS = false;   // the accept-all buttons on a card head, off for now (Baird 2026-12-18)
     function segNames(p) {
       var seen = {};
       return (p.segments || []).map(function (s) { return String(s.segment || "").trim(); })
         .filter(function (n) { if (!n || seen[n]) return false; seen[n] = 1; return true; });
     }
-    // a new pipeline card: say whether the sheet already has a pipeline of this name, and link its wiki page
+    // a new pipeline card: say whether the sheet already has a pipeline of this name, and link its wiki page.
+    // A candidate segment of a pipeline already on the sheet lists the other segments plainly, with each
+    // distinct wiki page once; only a match on the same segment (or a candidate with no segment) is a warning.
     function existingHtml(ex) {
-      var out = (ex.matches || []).map(function (m) {
-        return '<b class="warnname">already on the sheet: ' + esc(m.pid) + (m.name ? " " + esc(m.name) : "") + " (row " + esc(m.sheet_row) + ")</b>" +
+      var ms = ex.matches || [];
+      var same = ms.filter(function (m) { return m.same_segment !== false; });
+      var others = ms.filter(function (m) { return m.same_segment === false; });
+      var out = same.map(function (m) {
+        return '<b class="warnname">already on the sheet: ' + esc(m.pid) + (m.name ? " " + esc(m.name) : "") +
+          (m.segment ? " / " + esc(m.segment) : "") + " (row " + esc(m.sheet_row) + ")</b>" +
           (m.wiki ? ' <a href="' + esc(m.wiki) + '" target="_blank" rel="noopener">its wiki ↗</a>' : "");
       });
+      if (others.length) {
+        var wikis = [];
+        others.forEach(function (m) { if (m.wiki && wikis.indexOf(m.wiki) < 0) wikis.push(m.wiki); });
+        out.push("same pipeline, other segments" + (others[0].name ? " of " + esc(others[0].name) : "") + ": " +
+          others.map(function (m) { return esc(m.pid) + " " + esc(m.segment || "(no segment name)") + " (row " + esc(m.sheet_row) + ")"; }).join(", ") +
+          wikis.map(function (w) { return ' <a href="' + esc(w) + '" target="_blank" rel="noopener">its wiki ↗</a>'; }).join(""));
+      }
       if (ex.wiki_staged) out.push('<a href="' + esc(ex.wiki_staged) + '" target="_blank" rel="noopener">staged wiki page ↗</a>');
       return out.length ? out.join(" · ") : "no pipeline of this name on the sheet";
     }
@@ -279,7 +302,7 @@
       var box = $("f-fuel"), was = box.querySelector("details"), open = was && was.open, fs = FS(), n = fs.fuel.length;
       box.innerHTML = '<details class="cdrop fdrop"' + (open ? " open" : "") + '><summary>fuel</summary><div class="cmenu">' +
         FUELS.map(function (k) {
-          return '<label class="check"><input type="checkbox" value="' + k + '"' + (!n || fs.fuel.indexOf(k) >= 0 ? " checked" : "") + "> " + k + "</label>";
+          return '<label class="check"' + tipAttrs(FUEL_TIP[k]) + '><input type="checkbox" value="' + k + '"' + (!n || fs.fuel.indexOf(k) >= 0 ? " checked" : "") + "> " + FUEL_LABEL[k] + "</label>";
         }).join("") + "</div></details>";
     }
     // header: the ticked fuels as boxes, then the ticked countries, alphabetical. A country the filter leaves out is not shown at all, and the boxes do nothing on a click: the country dropdown is the one place to tick and untick, as in the GOGPT reviewer (Baird 2026-12-14)
@@ -290,10 +313,71 @@
       list = list.filter(function (k) { return on(fs.country, k); });
       list.sort(function (a, b) { return cname(a).localeCompare(cname(b)); });
       $("scope").innerHTML = FUELS.filter(function (k) { return on(fs.fuel, k); }).map(function (k) {
-        return '<span class="cbox fbox" data-tip="fuel filter: ' + k + ' pipelines">' + k + "</span>";
+        return '<span class="cbox fbox" data-tip="fuel filter: ' + esc(FUEL_TIP[k]) + '">' + FUEL_LABEL[k] + "</span>";
       }).join("") + list.map(function (k) {
         return '<span class="cbox" data-tip="country filter: ' + esc(cname(k)) + ' pipelines (' + A.cards().filter(function (p) { return p._countries.indexOf(k) >= 0; }).length + ' in this batch)">' + esc(cname(k)) + "</span>";
       }).join("");
+    }
+    // ---- the queue tabs: suggestions | new, with new pipelines | leads under new (the GOGPT layout, Baird 2026-12-18) ----
+    function isNew(p) { return String(p.pid || "").indexOf("new:") === 0; }
+    function qtabOf(p) { return isNew(p) ? "new" : "suggestions"; }
+    function newSubOf(p) { return (p.lines || []).length ? "rows" : "leads"; }
+    function setQtab(t) { QTAB = t; try { localStorage.setItem("review-pipelines-qtab", t); } catch (e) { /* ignore */ } }
+    function setNewSub(t) { NEWSUB = t; try { localStorage.setItem("review-pipelines-newsub", t); } catch (e) { /* ignore */ } }
+    // whether the left list shows a card: its tab is open and, on the new tab, its sub-tab too
+    function inQueue(p) { return qtabOf(p) === QTAB && (QTAB !== "new" || newSubOf(p) === NEWSUB); }
+    var QTAB_TIP = {suggestions: "pipelines already in the sheet with changes or items to decide, plus owner spellings and scope-level items",
+                    new: "pipelines the batch found that the sheet does not have: candidate rows to add, and discovery leads"};
+    var NEWSUB_TIP = {rows: "candidates with a new row written out: decide whether to add it", leads: "candidates with only discovery leads or monitor notes and no row yet"};
+    // the tab buttons with how many cards each would list under the current filters, and how many of those are still open
+    function renderQtabs() {
+      var box = $("qtabs");
+      if (!box) return;
+      var all = A.cards(), c = {suggestions: {n: 0, open: 0}, new: {n: 0, open: 0}}, sub = {rows: {n: 0, open: 0}, leads: {n: 0, open: 0}};
+      S.visible.forEach(function (i) {
+        var p = all[i], done = A.cardDone(p), t = c[qtabOf(p)];
+        if (S.hideDone && done && i !== S.pin) return;
+        t.n++;
+        if (!done) t.open++;
+        if (qtabOf(p) === "new") { var u = sub[newSubOf(p)]; u.n++; if (!done) u.open++; }
+      });
+      box.innerHTML = [["suggestions", "suggestions"], ["new", "new"]].map(function (t) {
+        var k = c[t[0]];
+        return '<button type="button" role="tab" data-qtab="' + t[0] + '" aria-selected="' + (QTAB === t[0]) + '"' + tipAttrs(QTAB_TIP[t[0]] + ". " + k.open + " of the " + k.n + " listed still open") + ">" +
+          t[1] + ' <span class="n">' + k.n + "</span></button>";
+      }).join("");
+      var sbox = $("qsubs");
+      if (!sbox) return;
+      sbox.hidden = QTAB !== "new";
+      sbox.innerHTML = [["rows", "new pipelines"], ["leads", "leads"]].map(function (t) {
+        var k = sub[t[0]];
+        return '<button type="button" role="tab" data-qsub="' + t[0] + '" aria-selected="' + (NEWSUB === t[0]) + '"' + tipAttrs(NEWSUB_TIP[t[0]] + ". " + k.open + " of the " + k.n + " listed still open") + ">" +
+          t[1] + ' <span class="n">' + k.n + "</span></button>";
+      }).join("");
+    }
+    // the first card the open tab lists; a card the list leaves out (hide done) is never opened from a tab
+    function firstInQueue() { return S.visible.filter(function (i) { return inQueue(A.cards()[i]) && !A.queueHides(i); })[0]; }
+    function openFirst() {
+      var first = firstInQueue();
+      if (first != null) A.selectPipe(first);
+      else { EMPTY_OPEN = true; A.S.panel = null; A.S.pipe = -1; A.S.line = -1; A.renderQueue(); A.renderCard(); }   // an empty tab shows its note, not the card of the tab before
+      $("pipes").scrollTop = 0;
+    }
+    function onQtabClick(e) {
+      var b = e.target.closest("button[data-qtab]");
+      if (!b) return;
+      if (b.getAttribute("data-qtab") === QTAB && (A.S.pipe < 0 || !A.queueHides(A.S.pipe))) return;   // the open tab again: only when its open card is one the list leaves out
+      setQtab(b.getAttribute("data-qtab"));
+      // an empty sub-tab gives way to the other one when that has cards
+      if (QTAB === "new" && firstInQueue() == null) { setNewSub(NEWSUB === "rows" ? "leads" : "rows"); if (firstInQueue() == null) setNewSub("rows"); }
+      openFirst();
+    }
+    function onQsubClick(e) {
+      var b = e.target.closest("button[data-qsub]");
+      if (!b) return;
+      if (b.getAttribute("data-qsub") === NEWSUB && (A.S.pipe < 0 || !A.queueHides(A.S.pipe))) return;
+      setNewSub(b.getAttribute("data-qsub"));
+      openFirst();
     }
     // the select-all button acts on the countries the search leaves visible
     function toggleLabel() {
@@ -719,7 +803,7 @@
       "Nothing here is in the backend yet. Your job is to say yes or no to each one.</p>" +
       "<h4>what you see</h4>" +
       "<ul>" +
-      "<li><b>Left list:</b> pipelines with something to decide. Click one to open it. The <b>fuel</b> and <b>country</b> dropdowns pick which pipelines are listed; the boxes at the top show the fuels and countries in view.</li>" +
+      "<li><b>Left list:</b> pipelines with something to decide, on two tabs. <b>suggestions</b> holds pipelines already in the sheet (and owner spellings and scope-level items). <b>new</b> holds the pipelines the batch found that the sheet does not have, split into <b>new pipelines</b> (a row written out to add) and <b>leads</b> (discovery leads with no row yet). Click a pipeline to open it. The <b>fuel</b> dropdown picks <b>gas</b> (the Gas tab) or <b>liquid</b> (the Oil/NGL tab: crude, NGL, refined products and other liquids), and the <b>country</b> dropdown picks countries; the boxes at the top show the fuels and countries in view.</li>" +
       "<li><b>Card:</b> that pipeline's proposed <b>changes</b>, one per cell. Each change shows the cell as it is <b>now</b> and the <b>proposed</b> value, " +
       "plus the source links (refs) that back it.</li>" +
       "<li><b>Major / minor:</b> a <b>major change</b> moves a data point: it fills a blank, clears a value the sources do not support, changes a value, " +
@@ -727,8 +811,8 @@
       "The card opens on the major changes. The minor ones have their own tab, and <b>everything</b> shows both.</li>" +
       "<li><b>Accept buttons on the card:</b> <b>accept all minor changes</b>, <b>accept all high-conf changes</b> and <b>accept all changes</b> accept every undecided change of that kind on the pipeline that the filters show. A rival candidate is always left for you to decide by hand.</li>" +
       "<li><b>Color:</b> green means well sourced, yellow means one source or partial, and red means weak. <b>unrated</b> means no rating. Green changes default to accept; the rest default to hold.</li>" +
-      "<li><b>Filters:</b> decision, kind (what the change does), severity (major or minor) and search sit in the bar at the top. <b>more filters</b> holds class, column, batch, confidence and decided by, and <b>reset</b> clears them all. " +
-      "<b>hide done</b> drops the pipelines with nothing left to decide, and <b>hide with items</b> drops the ones that have items.</li>" +
+      "<li><b>Filters:</b> decision and search sit in the bar at the top. <b>more filters</b> holds kind (what the change does), severity (major or minor), class, column, batch, confidence and decided by, and <b>reset</b> clears them all. " +
+      "<b>hide done</b>, next to more filters, drops the pipelines with nothing left to decide.</li>" +
       "<li><b>Items</b> tab: concerns and notes the researcher raised. They take a call and a note, but they never write to the sheet.</li>" +
       "</ul>" +
       "<h4>your four calls</h4>" +
@@ -789,6 +873,7 @@
 
       slots: {
         "header-buttons": '<button id="sync" class="ghost" hidden>&#8635; refresh backend</button><button id="push" class="ghost" hidden data-tip="write the accepted changes into the backend sheet">&#8682; push changes</button>',
+        "queue-pane": '<div id="qtabs" class="tabs qtabs" role="tablist" aria-label="queue"></div><div id="qsubs" class="tabs qtabs qsubs" role="tablist" aria-label="new" hidden></div>',
         "filters": '<span id="f-fuel" class="countries" role="group" aria-label="fuel"></span><span id="f-country" class="countries" role="group" aria-label="country" hidden></span>' +
           '<label data-after="f-kind" data-tip="major: the data point moves (fill, clear, change, status, route, new row); minor: the value stands and only references are added">severity <select id="f-severity"></select></label>',
         "filters-more": '<label data-before="f-column">class <select id="f-class_out"><option value="">any</option></select></label>' +
@@ -880,6 +965,12 @@
       },
       selectFilters: ["severity", "class_out"],
       initFilters: function () {
+        // kind and severity sit behind "more filters", first in the box (Baird 2026-12-19); their chips say when either is set
+        var more = $("more-filters"), kindL = $("f-kind").closest("label"), sevL = $("f-severity").closest("label");
+        if (more && kindL && sevL) {      // a page without the core filter bar (the test stub) keeps its layout
+          more.insertBefore(kindL, more.firstChild);
+          more.insertBefore(sevL, kindL.nextSibling);
+        }
         // "unanswered concerns" is an item filter: it selects the concern kind, and clears when the kind leaves
         $("f-kind").onchange = function () {
           var fs = FS();
@@ -920,6 +1011,8 @@
       activeChips: function (add, where) {
         var fs = FS();
         if (where === "before") {
+          if (fs.kind) add("kind", "kind: " + (A.KIND_LABEL[fs.kind] || classLabel(fs.kind)), true);
+          if (fs.severity) add("severity", "severity: " + fs.severity, true);
           if (fs.class_out) add("class_out", "class: " + classLabel(fs.class_out), true);
           return;
         }
@@ -936,6 +1029,25 @@
       routeKey: function (d) { return "review-route:" + (d && d.scope ? [d.scope.id || "", d.scope.country || "", d.scope.commodity || ""].join("|") : ""); },
 
       // ---- queue and card ----
+      // the queue lists one tab at a time; opening a card from the other tab (a link) switches to it
+      renderQueue: function () { renderQtabs(); return false; },
+      queueShows: inQueue,
+      emptyOpen: function () { return EMPTY_OPEN && firstInQueue() == null; },
+      emptyNote: function () {
+        if (QTAB === "new") return NEWSUB === "rows" ? "<b>No new pipelines to add.</b><br>The batch proposes no new rows under the current filters. Discovery leads without a row are on the leads tab."
+          : "<b>No leads.</b><br>The batch has no discovery leads under the current filters.";
+        return "<b>Nothing to decide.</b><br>No pipeline in the sheet has a change or item left under the current filters. Candidates the sheet does not have are on the new tab.";
+      },
+      beforeSelect: function (p) {
+        EMPTY_OPEN = false;
+        if (!p || inQueue(p)) return false;
+        setQtab(qtabOf(p));
+        if (QTAB === "new") setNewSub(newSubOf(p));
+        return true;
+      },
+      // "hide done" sits in the filter bar next to more filters, and there is no "hide with items" switch (as on the GOGPT and LNG pages)
+      hideItemsSwitch: false,
+      hideDoneInFilters: true,
       queueRow: function (p, i, x) {
         var rows = (p.segments || []).map(function (s) { return s.sheet_row; }).filter(function (r) { return r != null; });
         var where = p.pid.indexOf("new:") === 0 ? "new row" : (p.pid === "scope" ? "scope" :
@@ -970,8 +1082,11 @@
         var seg = String((nr && nr.proposed_values && nr.proposed_values.SegmentName) || (nr && nr.segment_name) || "").trim();
         return segNames(p).join(" / ") || seg;
       },
+      subLink: true,       // the segment name is a link like the pipeline name, not plain text (Baird 2026-12-18)
       showPid: function (p) { return !(p.pid.indexOf("new:") === 0 || p.pid === "scope" || p.name_card); },
+      // no bulk accept buttons on the pipelines page for now (Baird 2026-12-18); "" keeps the core ones off too
       bulkButtons: function (p) {
+        if (!BULK_BUTTONS) return "";
         return (function () {
           var minor = p.lines.filter(function (l) { return sevOf(l) === "minor"; });
           var on = minor.some(function (l) { return !cur(l); });
@@ -1158,6 +1273,8 @@
         $("sync").hidden = !St.caps.refresh;          // shipped hidden: the Google page and a --no-build server cannot refresh
         $("sync").dataset.tip = "pull the live sheet (~1 min), rebuild, and mark changes it already holds";
         $("push").hidden = !St.caps.push;
+        $("qtabs").addEventListener("click", onQtabClick);
+        $("qsubs").addEventListener("click", onQsubClick);
       },
       afterReload: function () { staleCheck(); renderScope(); }
     };

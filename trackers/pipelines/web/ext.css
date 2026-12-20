@@ -20,3 +20,17 @@ dialog[data-kind="geo"] pre { max-height: 180px; overflow: auto; font-size: 12px
 /* a route line already in the routes repo with the sheet mapped (route_state.py): nothing to decide, so no decision buttons */
 .line.added .controls > button, .line.added .controls > .dnote { display: none; }
 .line .warn-txt { margin-top: 6px; color: var(--warn); }
+/* the queue tabs above the pipeline list: suggestions | new, as on the GOGPT page */
+.qtabs { margin: 0; padding: 6px 10px 0; flex: 0 0 auto; }
+.qtabs button { font-size: 14px; }
+.qtabs button .n { color: var(--muted); font-weight: 400; }
+/* the new tab's sub-tabs: new pipelines | leads */
+.qsubs { padding-top: 4px; }
+.qsubs[hidden] { display: none; }
+.qsubs button { font-size: 13px; padding: 3px 9px; }
+
+/* the card title: the pipeline name and the segment name are plain links, not buttons (Baird 2026-12-18; undoes the button look of 2026-12-11 here only) */
+.card h2 a.only { display: inline; min-height: 0; padding: 0; background: none; border: 0; border-radius: 0; font-size: inherit; line-height: inherit;
+  font-weight: 600; color: var(--ink); text-decoration: underline dotted; text-underline-offset: 3px; }
+.card h2 a.only:hover, .card h2 a.only:active { background: none; border: 0; color: var(--accent); text-decoration-style: solid; }
+.card h2 a.only.hseg { font-weight: 400; color: var(--muted); margin-left: 10px; }

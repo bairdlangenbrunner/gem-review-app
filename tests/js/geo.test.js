@@ -354,3 +354,26 @@ test("StaticStore.saveFile without the artifact runtime clicks a download link a
     assert.deepEqual(clicked, ["P2.geojson"]);
   });
 });
+
+test("a map slot links out to geojson.io with the route in the link", function () {
+  var P = load();
+  var geo = {candidate: {features: [{geometry: {type: "LineString", coordinates: [[10, 20], [12, 22]]}}]},
+             current: {features: [{geometry: {type: "MultiLineString", coordinates: [[[9, 19], [11, 21]]]}}]}, bbox: [9, 19, 12, 22]};
+  function linked(html) {
+    var m = /<a class="rmap-open"[^>]* href="([^"]+)"/.exec(html);
+    assert.ok(m, "no open link in " + html);
+    var u = new URL(m[1].replace(/&amp;/g, "&"));
+    assert.equal(u.origin + u.pathname, "https://geojson.io/");
+    var d = u.searchParams.get("data");
+    assert.ok(d.indexOf("data:application/json,") === 0);
+    return JSON.parse(decodeURIComponent(d.slice("data:application/json,".length)));
+  }
+  assert.match(P.geo.mapSlot("a", geo, {show: "candidate"}), /target="_blank"/);
+  var only = linked(P.geo.mapSlot("a", geo, {show: "candidate", label: "proposed"}));
+  assert.equal(only.features.length, 1);
+  assert.deepEqual(stub.plain(only.features[0].geometry.coordinates), [[10, 20], [12, 22]]);
+  assert.equal(only.features[0].properties.name, "proposed");
+  var both = linked(P.geo.mapSlot("b", geo, {show: "both"}));
+  assert.deepEqual(both.features.map(function (f) { return f.properties.name; }), ["now", "proposed"]);
+  assert.equal(P.geo.mapSlot("c", {bbox: [0, 0, 1, 1]}, {}).indexOf("rmap-open"), -1, "no route, no link");
+});
