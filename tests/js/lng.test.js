@@ -31,7 +31,12 @@ function dataset() {
       {pid: "c:a:7", dir: "a", name: "Hull 5 (Jiangnan)", live_row: null, new: true, in_backend: false, cluster_id: "7", lines: [line("c:a:7", null, {kind: "new_row", id: "cluster:7", column: null, row_id: null, cluster_id: "7", refs: [{url: "https://example.org/n", verdict: "verified"}], row_data: {Status: "under construction", Name: "Hull 5 (Jiangnan)", "Name [ref]": "https://example.org/n", Price: "", "Price [ref]": "", Shipowner: "Teekay", "Shipowner [ref]": "https://example.org/o1, https://example.org/o2"}})], items: []},
       {pid: "items", dir: "a", name: "items", live_row: null, new: false, lines: [], items: [
         {key: "a::conflict:0", dir: "a", pid: "items", kind: "conflict", title: "Price differs", detail: "research says 1", urls: ["https://example.org/c"], live_rows: [12], row_ids: ["V1"], conflict_index: 0, conflict_match: ["V1", "Price"], conflict_decision: "hold", backend_resolved: "", call: null, reviewed: false, logged_call: "accept"},
-        {key: "a::manual:0", dir: "a", pid: "items", kind: "manual", title: "check the yard", detail: "d", urls: [], live_rows: [], row_ids: [], backend_resolved: "", call: null, reviewed: false}]}
+        {key: "a::manual:0", dir: "a", pid: "items", kind: "manual", title: "check the yard", detail: "d", urls: [], live_rows: [], row_ids: [], backend_resolved: "", call: null, reviewed: false}]},
+      {pid: "dup:nyk", dir: "a", name: "Hudong-Zhonghua / NYK", dup: true, live_row: null, new: false, in_backend: false, row_id: "", lines: [], items: [
+        {key: "a::dedupe:nyk:0", dir: "a", pid: "dup:nyk", kind: "dedupe", action: "delete", title: "delete row 943: a duplicate of rows 914 to 919", detail: "the program is six ships", urls: ["https://example.org/nyk"],
+         live_rows: [943], row_ids: ["R943"], backend_resolved: "", call: null, reviewed: false,
+         compare: [{role: "drop", row: 943, name: "Hudong-Zhonghua (CNOOC, CMES, NYK 3)", imo: "", hull: ""}, {role: "keep", row: 914, name: "Greenergy River", imo: "1023633", hull: "Hull H1886A"}]},
+        {key: "a::duplicate:0", dir: "a", pid: "dup:nyk", kind: "duplicate", title: "2 placeholder/identified pair", detail: "match_key: hudong-zhonghua|nyk|170000", urls: [], live_rows: [909, 943], row_ids: ["R909", "R943"], backend_resolved: "", call: null, reviewed: false}]}
     ]
   };
 }
@@ -67,7 +72,7 @@ test("the extension registers and the page boots on vessels", function () {
   var P = page();
   return P.booted.then(function () {
     var A = P.app.api;
-    assert.equal(A.cards().length, 3);
+    assert.equal(A.cards().length, 4);     // two vessels, the items card, the duplicates card
     assert.equal(A.LINES.length, 7);
     assert.ok(P.hooks() && P.hooks().lineRequest && P.hooks().lineRecord && P.hooks().overlay, "the store is extended");
   });
@@ -440,5 +445,30 @@ test("with hide done on, leaving a tab whose vessels are all done and coming bac
     assert.doesNotMatch(P.$("pipes").innerHTML, /Arctic Spirit/);
     assert.doesNotMatch(P.$("card").innerHTML, /Arctic Spirit/);
     assert.match(P.$("card").innerHTML, /Every vessel in view is done/);
+  });
+});
+
+test("a third tab lists the duplicates cards: the staged calls take accept, hold and reject, show what accepting does and the rows side by side", function () {
+  var P = page();
+  return P.booted.then(function () {
+    var A = P.app.api;
+    A.S.hideDone = false;
+    A.renderQueue();
+    var tabs = P.$("qtabs").innerHTML;
+    assert.match(tabs, /data-qtab="duplicates" aria-selected="false"[^>]*>duplicates <span class="n">1<\/span>/);
+    assert.doesNotMatch(P.$("pipes").innerHTML, /Hudong-Zhonghua \/ NYK/);
+    var btn = {getAttribute: function () { return "duplicates"; }};
+    P.$("qtabs")._listeners.click.forEach(function (fn) { fn({target: {closest: function () { return btn; }}}); });
+    assert.match(P.$("qtabs").innerHTML, /data-qtab="duplicates" aria-selected="true"/);
+    var html = P.$("pipes").innerHTML;
+    assert.match(html, /Hudong-Zhonghua \/ NYK/);
+    assert.doesNotMatch(html, /Arctic Spirit/);
+    var card = P.$("card").innerHTML;
+    assert.match(card, /a maintainer deletes the row by hand/);
+    assert.match(card, /<table class="rowdata dupcmp">/);
+    assert.match(card, /<tr class="drop"><td>943 /);
+    assert.match(card, /Greenergy River/);
+    assert.match(card, /possible duplicate/);
+    assert.deepEqual(plain(A.itemVocab ? A.itemVocab({kind: "dedupe"}) : ["accept", "hold", "reject", "needs_research", "resolved"]), ["accept", "hold", "reject", "needs_research", "resolved"]);
   });
 });

@@ -79,13 +79,16 @@
       return !!(l.reviewed && l.decision && (MACHINES.indexOf(l.decided_by) >= 0 || /^accepted by claude session/i.test(String(l.decision_note || ""))));
     }
 
-    // ---- the queue tabs: suggestions | new ----
-    // suggestions: changes to vessels the backend already has (and the items with no vessel); new: vessels the research proposes adding, one new row each
+    // ---- the queue tabs: suggestions | new | duplicates ----
+    // suggestions: changes to vessels the backend already has (and the items with no vessel); new: vessels the research proposes adding, one new row each;
+    // duplicates: one card per group of rows that may be the same vessel, with the staged calls (delete a row, or keep the rows apart) and the pairs the duplicate check flagged (Baird 2026-12-20)
+    var QTABS = [["suggestions", "suggestions"], ["new", "new"], ["duplicates", "duplicates"]];
     var QTAB = "suggestions";
-    try { if (localStorage.getItem("lng-qtab") === "new") QTAB = "new"; } catch (e) { /* ignore */ }
+    try { var savedTab = localStorage.getItem("lng-qtab"); if (savedTab === "new" || savedTab === "duplicates") QTAB = savedTab; } catch (e) { /* ignore */ }
     var QTAB_TIP = {suggestions: "changes the research proposes to vessels already in the backend sheet, and the items with no vessel",
-                    "new": "vessels the backend sheet does not have yet: each card is one new row, added by hand once accepted"};
-    function qtabOf(p) { return p.new ? "new" : "suggestions"; }
+                    "new": "vessels the backend sheet does not have yet: each card is one new row, added by hand once accepted",
+                    duplicates: "rows that may be the same vessel entered twice: accept a delete and a maintainer deletes the row by hand; accept a keep and the rows stay apart"};
+    function qtabOf(p) { return p.dup ? "duplicates" : p.new ? "new" : "suggestions"; }
     function inQueue(p) { return qtabOf(p) === QTAB; }
     function setQtab(t) {
       QTAB = t;
@@ -95,14 +98,14 @@
     function renderQtabs() {
       var box = $("qtabs");
       if (!box) return;
-      var all = A.cards(), c = {suggestions: {n: 0, open: 0}, "new": {n: 0, open: 0}};
+      var all = A.cards(), c = {suggestions: {n: 0, open: 0}, "new": {n: 0, open: 0}, duplicates: {n: 0, open: 0}};
       S.visible.forEach(function (i) {
         var p = all[i], done = A.cardDone(p), k = c[qtabOf(p)];     // the core's test, so the counts agree with what "hide done" leaves in the list
         if (S.hideDone && done && i !== S.pin) return;
         k.n++;
         if (!done) k.open++;
       });
-      box.innerHTML = [["suggestions", "suggestions"], ["new", "new"]].map(function (t) {
+      box.innerHTML = QTABS.map(function (t) {
         var k = c[t[0]];
         return '<button type="button" role="tab" data-qtab="' + t[0] + '" aria-selected="' + (QTAB === t[0]) + '"' + A.tipAttrs(QTAB_TIP[t[0]] + ". " + k.open + " of the " + k.n + " listed still open") + ">" +
           t[1] + ' <span class="n">' + k.n + "</span></button>";
@@ -283,11 +286,31 @@
 
     // ---- kinds and items ----
     var KIND_LABEL = {fill: "fill a blank", change: "change a value", "delete": "clear a value", ref: "source link only", new_row: "new row",
-                      conflict: "conflict", flag: "discovery flag", manual: "manual review", proposed_bucket: "proposed row", duplicate: "possible duplicate"};
-    var USED = {title: 1, detail: 1, urls: 1, live_rows: 1, row_ids: 1, conflict_index: 1, conflict_match: 1, conflict_decision: 1, backend_resolved: 1, logged_call: 1, pid: 1};
+                      conflict: "conflict", flag: "discovery flag", manual: "manual review", proposed_bucket: "proposed row", duplicate: "possible duplicate", dedupe: "duplicate call"};
+    var USED = {title: 1, detail: 1, urls: 1, live_rows: 1, row_ids: 1, conflict_index: 1, conflict_match: 1, conflict_decision: 1, backend_resolved: 1, logged_call: 1, pid: 1,
+                action: 1, compare: 1, group: 1, group_label: 1, match_key: 1, match_keys: 1, keep_rows: 1, confidence: 1};
+    // a duplicate call: what accepting it does, then the rows side by side as the sheet has them now
+    var ACTION_TEXT = {"delete": "Accepting this says the row is a duplicate. Nothing is written by the page: a maintainer deletes the row by hand, and a sync then marks this settled.",
+                       keep: "Accepting this says the rows are different vessels and stay as they are. Nothing is written to the sheet."};
+    var COMPARE_COLS = [["row", "row"], ["name", "Name"], ["imo", "IMO"], ["hull", "hull"], ["shipowner", "owner"], ["shipbuilder", "yard"], ["contract", "contract"], ["delivery", "delivery"], ["status", "status"]];
+    function compareTable(it) {
+      var rows = it.compare || [];
+      if (!rows.length) return "";
+      return '<table class="rowdata dupcmp"><tr>' + COMPARE_COLS.map(function (c) { return "<th>" + esc(c[1]) + "</th>"; }).join("") + "</tr>" +
+        rows.map(function (r) {
+          var role = r.role === "drop" ? "delete" : r.role === "keep" ? "keep" : "";
+          return '<tr class="' + esc(r.role || "") + '">' + COMPARE_COLS.map(function (c) {
+            var v = r[c[0]];
+            if (c[0] === "row") return "<td>" + (v == null || v === "" ? '<span class="muted">gone</span>' : esc(v)) + (role ? " " + chip(role, role === "delete" ? "warn" : "ok", role === "delete" ? "the call deletes this row" : "this row stays") : "") + "</td>";
+            return "<td>" + (blankv(v) ? '<span class="muted">(blank)</span>' : esc(v)) + "</td>";
+          }).join("") + "</tr>";
+        }).join("") + "</table>";
+    }
     function itemBody(it) {
       var h = "";
+      if (it.kind === "dedupe" && ACTION_TEXT[it.action]) h += '<div class="body"><b>' + esc(ACTION_TEXT[it.action]) + "</b></div>";
       if (it.detail) h += '<div class="body">' + A.linkText(it.detail) + "</div>";
+      h += compareTable(it);
       if (it.logged_call && it.logged_call !== it.conflict_decision)
         h += '<div class="body">' + chip("the logged call is " + it.logged_call + ", the conflicts file says " + (it.conflict_decision || "nothing") + ": click the call again", "warn",
           "rebuilding the batch reset the conflicts file; clicking the call writes it there again") + "</div>";
@@ -309,7 +332,7 @@
         "<p>This page shows the <b>changes a research batch proposes</b> for the LNG carrier tracker's backend sheet. " +
         "Nothing here is in the sheet until it is pushed. Your job is to say yes or no to each change.</p>" +
         "<h4>what you see</h4><ul>" +
-        "<li><b>Left list:</b> the vessels with something to decide, each with its sheet row, yard and owner, on two tabs. <b>Suggestions</b>: changes to vessels already in the sheet, and the items with no vessel. <b>New</b>: vessels the sheet does not have yet, one new row each. Click one to open it.</li>" +
+        "<li><b>Left list:</b> the vessels with something to decide, each with its sheet row, yard and owner, on three tabs. <b>Suggestions</b>: changes to vessels already in the sheet, and the items with no vessel. <b>New</b>: vessels the sheet does not have yet, one new row each. <b>Duplicates</b>: groups of rows that may be the same vessel, one card per group. Click one to open it.</li>" +
         "<li><b>Card:</b> that vessel's proposed changes, one per cell. Each shows the cell as it is <b>now</b>, the <b>proposed</b> value, and the source links that back it. " +
         "A mark on each link says what the automatic check found: <b>✓</b> the page loads and states this value for this vessel, <b>✗ load</b> it did not load, <b>✗ value</b> it loaded but does not state the value, " +
         "<b>page read</b> the researcher read it but no check tied it to this value, <b>unchecked</b> nothing was recorded.</li>" +
@@ -319,7 +342,7 @@
         "<li><b>Chips:</b> <b>in the backend</b>, the sheet already holds the value and its links. <b>value in the backend</b>, the value is there but a link is not. <b>derived</b>, computed from other cells with no page checked. A line from a batch already applied to the sheet shows as accepted.</li>" +
         "<li><b>Filters:</b> decision, kind (fill a blank, change a value, clear a value, source link only, new row) and search sit in the bar at the top. <b>more filters</b> holds column, batch, confidence and decided by, and <b>reset</b> clears them all. " +
         "<b>hide done</b>, next to more filters, drops the vessels with nothing left to decide.</li>" +
-        "<li><b>Items:</b> conflicts (the research disagrees with a value already in the sheet), discovery flags, manual-review entries and possible duplicates sit at the end of their vessel's card, or on the <b>items with no vessel</b> card. " +
+        "<li><b>Items:</b> conflicts (the research disagrees with a value already in the sheet), discovery flags and manual-review entries sit at the end of their vessel's card, or on the <b>items with no vessel</b> card. Possible duplicates sit on the <b>duplicates</b> tab, with the staged duplicate calls: accept one that deletes a row and a maintainer deletes it by hand; accept one that keeps rows apart and nothing changes. " +
         "A conflict takes accept, hold, reject or resolved; the others take resolved or needs research. Their calls are logged, never pushed.</li>" +
         "</ul><h4>your four calls</h4><ul>" +
         "<li><b>accept:</b> yes, write this to the sheet at the next push.</li>" +
@@ -459,8 +482,10 @@
       hideItemsSwitch: false,
       hideDoneInFilters: true,
       line_kinds: TB.line_kinds || ["fill", "change", "delete", "ref", "new_row"],
-      item_kinds: TB.item_kinds || ["conflict", "flag", "manual", "proposed_bucket", "duplicate"],
-      item_calls: TB.item_calls || {conflict: ["accept", "hold", "reject", "resolved"]},
+      item_kinds: TB.item_kinds || ["conflict", "flag", "manual", "proposed_bucket", "duplicate", "dedupe"],
+      item_calls: TB.item_calls || {conflict: ["accept", "hold", "reject", "resolved"], dedupe: ["accept", "hold", "reject", "needs_research", "resolved"]},
+      // a duplicates card is its items: they show whatever the kind filter says
+      itemsInView: function (fs, o, p) { return !!(p && p.dup); },
       other_calls: TB.other_calls || ["resolved", "needs_research"],
       kind_label: KIND_LABEL,
       kind_tip: {conflict: "the research disagrees with a value already in the sheet; decided by hand, and the call is kept in the batch's conflicts file",
@@ -504,6 +529,7 @@
       // a tab with no card at all under the filters says so; with "hide done" on, the core's "every vessel in view is done" note stands
       emptyNote: function () {
         if (S.hideDone || S.visible.some(function (i) { return inQueue(A.cards()[i]); })) return "";
+        if (QTAB === "duplicates") return "<b>No possible duplicates.</b><br>No group of rows is flagged or staged under the current filters.";
         return QTAB === "new" ? "<b>No new vessels.</b><br>The batches propose no new rows under the current filters."
           : "<b>Nothing to decide.</b><br>No vessel in the backend has a change or item under the current filters. New rows are on the new tab.";
       },
@@ -536,7 +562,7 @@
       flatCard: function () { return true; },
       showPid: function (p) { return p.live_row != null; },
       pidText: function (p) { return String(p.live_row); },
-      cardSub: function (p) { return p.pid === "items" ? "" : p.live_row == null ? (p.new ? "new vessel" : "row gone") : ""; },
+      cardSub: function (p) { return p.pid === "items" || p.dup ? "" : p.live_row == null ? (p.new ? "new vessel" : "row gone") : ""; },
       cardContext: function (p) {
         var o = function (v, t) { return v ? A.only(String(v), t || String(v), null, "show only " + v) : ""; };
         return [A.tierSummary(p), p.imo ? "IMO " + o(p.imo) : "", o(p.shipbuilder), o(p.shipowner), p.hull ? "hull " + esc(p.hull) : "",
