@@ -967,8 +967,10 @@
       initFilters: function () {
         // kind and severity sit behind "more filters", first in the box (Baird 2026-12-19); their chips say when either is set
         var more = $("more-filters"), kindL = $("f-kind").closest("label"), sevL = $("f-severity").closest("label");
-        more.insertBefore(kindL, more.firstChild);
-        more.insertBefore(sevL, kindL.nextSibling);
+        if (more && kindL && sevL) {      // a page without the core filter bar (the test stub) keeps its layout
+          more.insertBefore(kindL, more.firstChild);
+          more.insertBefore(sevL, kindL.nextSibling);
+        }
         // "unanswered concerns" is an item filter: it selects the concern kind, and clears when the kind leaves
         $("f-kind").onchange = function () {
           var fs = FS();
