@@ -951,7 +951,7 @@
     if (flat) {
       S.shown = [];
       h += '</div><div class="flatcard">';   // closes the card head first, so only the head pins
-      if (T.cardIntro) h += T.cardIntro(p) || "";      // T.cardIntro(p): a block of the tracker's own above the lines and items (LNG: a duplicates card's rows and reason)
+      if (T.cardIntro) h += T.cardIntro(p, hidesDone()) || "";      // T.cardIntro(p): a block of the tracker's own above the lines and items (LNG: a duplicates card's rows and reason); the flag says "hide done" applies to this card
       var flatLines = p.lines.filter(function (l) { return !hidesDone() || !doneLine(l); });
       flatLines.forEach(function (l) {
         S.shown.push(l._i);

@@ -35,12 +35,12 @@ function dataset() {
       {pid: "dup:nyk", dir: "a", name: "Hudong-Zhonghua / NYK", dup: true, live_row: null, new: false, in_backend: false, row_id: "", lines: [], items: [
         {key: "a::dedupe:nyk:0", dir: "a", pid: "dup:nyk", kind: "dedupe", action: "delete", title: "delete row 943: a duplicate of rows 914 to 919", head: "row 943 · Hudong-Zhonghua (CNOOC, CMES, NYK 3)",
          summary: "One of the ships in row 914, entered again.", why: "", group_why: "The program is six ships.", detail: "the program is six ships", urls: ["https://example.org/nyk"],
-         live_rows: [943], row_ids: ["R943"], drop_row: 943, backend_resolved: "", call: null, reviewed: false,
+         live_rows: [943], row_ids: ["R943"], drop_row: 943, keep_rows: [914], backend_resolved: "", call: null, reviewed: false,
          compare: [{role: "drop", row: 943, name: "Hudong-Zhonghua (CNOOC, CMES, NYK 3)", imo: "", hull: ""}, {role: "keep", row: 914, name: "Greenergy River", imo: "1023633", hull: "Hull H1886A"}],
          confidence: "Y", pairs: [{rows: [909, 943], names: ["Fat'h Al Khair", "NYK 3"], low: false}, {rows: [943, 1217], names: ["NYK 3", "NYK 4"], low: true}],
          loses: [{column: "Contract date", value: "29-Dec-2025", kept: ["1-Jul-2025"]}]},
         {key: "a::dedupe:nyk:1", dir: "a", pid: "dup:nyk", kind: "dedupe", action: "delete", title: "delete row 1217", head: "row 1217 · NYK 4", summary: "One of the ships in row 914, entered again.", why: "", group_why: "The program is six ships.",
-         detail: "", urls: ["https://example.org/nyk"], live_rows: [1217], row_ids: ["R1217"], drop_row: 1217, backend_resolved: "", call: null, reviewed: false, confidence: "G", pairs: [], loses: [],
+         detail: "", urls: ["https://example.org/nyk"], live_rows: [1217], row_ids: ["R1217"], drop_row: 1217, keep_rows: [914], backend_resolved: "", call: null, reviewed: false, confidence: "G", pairs: [], loses: [],
          compare: [{role: "drop", row: 1217, name: "NYK 4", imo: "", hull: ""}, {role: "keep", row: 914, name: "Greenergy River", imo: "1023633", hull: "Hull H1886A"}]},
         {key: "a::duplicate:0", dir: "a", pid: "dup:nyk", kind: "duplicate", title: "2 placeholder/identified pair", detail: "match_key: hudong-zhonghua|nyk|170000", urls: [], live_rows: [909, 943], row_ids: ["R909", "R943"], backend_resolved: "", call: null, reviewed: false}]},
       {pid: "dup:misc", dir: "a", name: "Hudong-Zhonghua / MISC", dup: true, low_only: true, live_row: null, new: false, in_backend: false, row_id: "", lines: [], items: [
@@ -496,18 +496,22 @@ test("duplicates: sister-ship pairs stay hidden until the switch is on; a call s
     // the reason, the sources and the rows are on the card once, above the decisions
     assert.equal(card.split("The program is six ships.").length, 2);
     assert.equal(card.split("Greenergy River").length, 2);
-    assert.match(card, /2 of these 3 rows are ships entered twice\./);
+    assert.match(card, /<div class="item dupintro"><div class="row1">.*<b>2 of these 3 rows are ships entered twice<\/b><\/div><table/);
+    // the reason and sources sit behind a dropdown under the table; blank cells are empty, not labeled
+    assert.match(card, /<summary>why and 1 source<\/summary><div class="dtxt">The program is six ships\./);
+    assert.doesNotMatch(card, /\(blank\)|high confidence|no fact the kept rows lack/);
+    // a decision is one line: what happens to which row, and the row it is the same ship as
     assert.match(card, /<b>row 943 · Hudong-Zhonghua \(CNOOC, CMES, NYK 3\)<\/b>/);
+    assert.match(card, /<span class="where">same ship as row 914<\/span>/);
     assert.match(card, /judgment call/);
-    assert.doesNotMatch(card, /high confidence|no fact the kept rows lack/);
-    // what a delete loses shows only on the row that loses something
-    assert.equal(card.split("This row has values the kept row does not.").length, 2);
+    // what a delete loses is a chip on the row that loses something, with the table behind a dropdown
+    assert.equal(card.split(">loses 1 value<").length, 2);
+    assert.match(card, /<summary>1 value only this row has<\/summary>/);
     assert.match(card, /29-Dec-2025<\/td><td>1-Jul-2025/);
-    // the flagged pairs sit under notes, as the other row of each
-    assert.match(card, /<summary>notes<\/summary>/);
-    assert.match(card, /matched this row with 2 others/);
-    assert.match(card, /<li>row 909 Fat&#39;h Al Khair<\/li>|<li>row 909 Fat'h Al Khair<\/li>/);
-    assert.match(card, /row 1217 NYK 4 <span class="muted">\(rated a sister ship/);
+    // the rows the check matched it with, behind their own dropdown
+    assert.match(card, /<summary>2 rows the check matched it with<\/summary>/);
+    assert.match(card, /<li>row 909 Fat(&#39;|')h Al Khair<\/li>/);
+    assert.match(card, /row 1217 NYK 4 <span class="muted">\(rated a sister ship\)/);
     // accept / hold / reject buttons, not a call list; a click saves the call
     assert.match(card, /data-icallbtn="accept" data-ii="\d+"[^>]*aria-pressed="false">accept<\/button>/);
     var first = A.cards().filter(function (p) { return p.pid === "dup:nyk"; })[0].items[0];
@@ -524,5 +528,10 @@ test("duplicates: sister-ship pairs stay hidden until the switch is on; a call s
     assert.equal(A.cardDone(nyk), false);
     nyk.items.forEach(function (it) { it.call = "accept"; it.reviewed = true; });
     assert.equal(A.cardDone(nyk), true);
+    // the rows card grays out once every decision under it has a call, and "hide done" hides it
+    A.S.hideDone = false; A.S.stay = {}; A.renderCard();
+    assert.match(P.$("card").innerHTML, /<div class="item dupintro done">/);
+    A.S.hideDone = true; A.S.pin = -1; A.renderCard();
+    assert.doesNotMatch(P.$("card").innerHTML, /dupintro/);
   });
 });
