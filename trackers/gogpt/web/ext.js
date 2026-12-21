@@ -255,6 +255,24 @@
         plural(nq, "question") + " about its status or retirement " + (noChanges(p) ? "in the items below &darr;" : "on the items tab &rarr;") + "</b></a>";
       return "<b>" + (changesStatus(p) ? "a status or retirement change is suggested here" : "another card for this plant suggests a status or retirement change") + "</b>";
     }
+    // the plant's Beyond Fossil Fuels gasDB IDs (review_data.py from bff_ids.py, on plants with a suggested change only): a missing one
+    // the GEM-BFF crosswalk is sure of, to type into Other IDs while the plant is open, or else the plant ID GEM holds (Dan O'Beirne 2026-12-21)
+    function bffNote(p) {
+      var b = p.bff;
+      if (!b) return "";
+      var adds = [];
+      if (b.plant && b.plant.add) adds.push("Other IDs (location): " + esc(b.plant.add) + A.copyBtn(b.plant.add));
+      (b.units || []).forEach(function (u) {
+        (u.add || []).forEach(function (c) { adds.push("Other IDs (unit), unit " + esc(u.unit_name || u.gem_unit_id) + ": " + esc(c) + A.copyBtn(c)); });
+      });
+      var tip = "Beyond Fossil Fuels gasDB IDs, from the GEM-BFF crosswalk (" + (b.source || "no file") + "). An ID is listed to add only when the crosswalk notes raise no doubt, " +
+        "the two points are within 3 km and no other GEM plant holds it. In the web form, add it to Other IDs with the type Beyond Fossil Fuels.";
+      if (adds.length) return '<span class="bff"' + tipAttrs(tip) + "><b>Beyond Fossil Fuels ID to add</b>: " + adds.join("; ") + "</span>";
+      var have = (b.plant && b.plant.have) || [];
+      var nu = (b.units || []).filter(function (u) { return (u.have || []).length; }).length;
+      return '<span class="bff faint"' + tipAttrs(tip) + ">Beyond Fossil Fuels ID in the database: " + (have.length ? esc(have.join(", ")) : "none for the plant") +
+        (nu ? ", and on " + plural(nu, "unit") : "") + "</span>";
+    }
     function statusOn(p, sel) {
       if (byProposal(p)) return sel.indexOf(newStatusOf(p)) >= 0;
       var ss = statusesOf(p);
@@ -657,16 +675,62 @@
         return A.valueRow(c, curv[c], c in pv ? pv[c] : curv[c], l.reverified, l);
       }).join("");
     }
-    // the data points of a new row: one row per filled field, each with a copy button and, beside it, the source tags of the links
-    // behind that field (block: the plant or unit block whose refs_for and field_ref_cols say which links back which field)
-    function newRowTable(vals, block, l) {
-      vals = vals || {};
-      var tr = capFirst(Object.keys(vals)).filter(function (c) { return !blankv(vals[c]); }).map(function (c) {
-        var src = block && block.refs_for ? '<td class="s">' + A.fieldSources(c, {_p: l._p, refs_for: block.refs_for, field_ref_cols: block.field_ref_cols,
+    // the fields a reviewer always sees on a new row, filled or not, at the top of its table: capacity, owner, start year and
+    // turbine or engine maker; one the research did not find reads "Not found" in light red (Dan O'Beirne 2026-12-21)
+    var KEY_CAP = {label: "Capacity (MW)", cols: ["Capacity (MW)"]}, KEY_OWNER = {label: "Owner(s)", cols: ["Owner(s)"]},
+        KEY_EQUIP = {label: "Equipment Manufacturer/Model", cols: ["Equipment Manufacturer/Model"]};
+    // the start year to look for by status: a unit in development has a scheduled start year, an operating, mothballed or retired
+    // one an operating milestone; a shelved or cancelled unit never gets a start year in GEM, so it is not asked for
+    function startKey(status) {
+      var k = statusKey(status);
+      if (/^(shelved|cancelled)/.test(k)) return null;
+      if (DEV_STATUS.indexOf(k) >= 0) return {label: "Start year (scheduled)", cols: ["Start year"]};
+      if (k) return {label: "Start year (operating milestone)", cols: ["Milestone: operating", "Start year"]};
+      return {label: "Start year", cols: ["Start year", "Milestone: operating"]};
+    }
+    // the key fields of one table: on a new plant with unit rows the owner sits with the plant fields and the rest with each unit;
+    // a key filled one level up (the plant's own capacity, say) shows there and is not asked for again
+    function newRowKeys(l, vals, isUnit, plantVals) {
+      var units = l.units || [], status = vals.Status || (plantVals || {}).Status;
+      var keys = units.length && !isUnit ? [KEY_OWNER] : units.length ? [KEY_CAP, startKey(status), KEY_EQUIP] :
+        [KEY_CAP, KEY_OWNER, startKey(status || (units[0] && units[0].fields && units[0].fields.Status)), KEY_EQUIP];
+      return keys.filter(Boolean).map(function (k) {
+        var up = isUnit && k.cols.some(function (c) { return !blankv((plantVals || {})[c]); });
+        var down = !isUnit && units.some(function (u) { return k.cols.some(function (c) { return !blankv((u.fields || {})[c]); }); });
+        return up || down ? null : k;
+      }).filter(Boolean);
+    }
+    // a long Status Detail shows its first lines, and opens to the full text
+    var CLIP_AT = 140;
+    function clipText(c, v) {
+      v = String(v);
+      if (c !== "Status Detail" || v.length <= CLIP_AT + 40) return esc(v);
+      var cut = v.slice(0, CLIP_AT).replace(/\s+\S*$/, "");
+      return '<details class="clip"><summary><span class="pre">' + esc(cut) + '&hellip; </span><span class="more">show all</span></summary>' +
+        '<div class="full">' + esc(v) + "</div></details>";
+    }
+    // the data points of a new row: the key fields first (filled or "Not found"), then every other filled field, each with a copy button
+    // and, beside it, the source tags of the links behind that field (block: the plant or unit block whose refs_for and field_ref_cols
+    // say which links back which field; keys: from newRowKeys; known: values the database already holds, such as a new unit's plant owners)
+    function newRowTable(vals, block, l, keys, known) {
+      vals = vals || {}; keys = keys || []; known = known || {};
+      var withSrc = !!(block && block.refs_for);
+      function row(c) {
+        var src = withSrc ? '<td class="s">' + A.fieldSources(c, {_p: l._p, refs_for: block.refs_for, field_ref_cols: block.field_ref_cols,
           verifications: l.verifications, columns: Object.keys(vals), proposed_refs: []}, []) + "</td>" : "";
-        return "<tr><td>" + esc(c) + "</td><td>" + esc(vals[c]) + A.copyBtn(vals[c]) + "</td>" + src + "</tr>";
+        return "<tr><td>" + esc(c) + "</td><td>" + clipText(c, vals[c]) + A.copyBtn(vals[c]) + "</td>" + src + "</tr>";
+      }
+      var done = {}, tr = [];
+      keys.forEach(function (k) {
+        var have = k.cols.filter(function (c) { return !blankv(vals[c]); });
+        if (k === KEY_CAP) have = have.length ? capFirst(Object.keys(vals)).filter(function (c) { return CAP_GROUP.indexOf(c) >= 0 && !blankv(vals[c]); }) : [];
+        if (have.length) { have.forEach(function (c) { done[c] = true; tr.push(row(c)); }); return; }
+        var kn = k.cols.map(function (c) { return known[c]; }).filter(function (v) { return !blankv(v); })[0];
+        tr.push('<tr class="keyrow"><td>' + esc(k.label) + "</td><td>" + (kn ? '<span class="faint">already in the database: ' + esc(kn) + "</span>" :
+          '<span class="notfound"' + tipAttrs("the research did not find this value; the researcher notes say what was searched") + ">Not found</span>") + "</td>" + (withSrc ? '<td class="s"></td>' : "") + "</tr>");
       });
-      return tr.length ? '<table class="rowdata' + (block && block.refs_for ? " withsrc" : "") + '">' + tr.join("") + "</table>" : "";
+      capFirst(Object.keys(vals)).forEach(function (c) { if (!done[c] && !blankv(vals[c])) tr.push(row(c)); });
+      return tr.length ? '<table class="rowdata' + (withSrc ? " withsrc" : "") + '">' + tr.join("") + "</table>" : "";
     }
     // a block's source links in one sources table right under its data points: the plant's under the plant fields, each unit's under that unit's fields
     function newRowRefs(refs, l) {
@@ -678,11 +742,12 @@
       var h = newUnit(l) || !units.length ? "" :
         '<div class="faint">A plant GEM does not track yet, with ' + units.length + " unit row" + (units.length === 1 ? "" : "s") + " to add under it. One call covers the plant and its units.</div>";
       // a dataset with per-field sources (refs_for) puts them beside each value; an older one keeps the sources table under the values
-      h += l.refs_for ? newRowTable(l.proposed_values, l, l) : newRowTable(l.proposed_values) + newRowRefs(l.refs_by_col, l);
+      var pv = l.proposed_values || {}, pkeys = newRowKeys(l, pv, false);
+      h += l.refs_for ? newRowTable(pv, l, l, pkeys, l.plant_current) : newRowTable(pv, null, l, pkeys, l.plant_current) + newRowRefs(l.refs_by_col, l);
       // a new plant's unit rows: each one its own small table under the plant fields, with that unit's sources right under it
       units.forEach(function (u) {
         h += '<div class="row1 newunit"><span class="col">unit ' + esc(u.unit_name || "(unnamed)") + "</span></div>" +
-          (u.refs_for ? newRowTable(u.fields, u, l) : newRowTable(u.fields) + newRowRefs(u.refs_by_col, l));
+          (u.refs_for ? newRowTable(u.fields, u, l, newRowKeys(l, u.fields || {}, true, pv)) : newRowTable(u.fields, null, l, newRowKeys(l, u.fields || {}, true, pv)) + newRowRefs(u.refs_by_col, l));
         if (u.action) h += '<div class="dtxt"><span class="k">what to change</span>' + linkText(u.action) + "</div>";
         if (u.notes) h += '<div class="dtxt"><span class="k">researcher notes</span>' + linkText(u.notes) + "</div>";
       });
@@ -1753,7 +1818,7 @@
         "pse.pl": "pse", "terna.it": "terna", "elia.be": "elia", "rte-france.com": "rte",
         "drive.google.com": "gdrive", "docs.google.com": "gdocs", "maps.google.com": "gmaps", "google.com": "gmaps"
       },
-      cardNote: function (p) { return cardKind(p) === "plant" ? exceptionNote(p) : ""; },
+      cardNote: function (p) { return cardKind(p) === "plant" ? [exceptionNote(p), bffNote(p)].filter(Boolean).join("<br>") : ""; },
       cardSub: function (p) {
         if (cardKind(p) !== "plant") return "";
         var un = unitNames(p);

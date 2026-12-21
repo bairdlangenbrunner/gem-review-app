@@ -124,3 +124,14 @@ table.pair.units tr.due td { font-weight: 600; background: color-mix(in srgb, va
 
 /* a Latest Activity edit that bites: the sentence saying how it moves the unit's status, under the value table (Dan O'Beirne 2026-12-21) */
 .line .bite { margin: 2px 0 6px; padding: 4px 10px; border-left: 3px solid var(--t-cont-ink); background: var(--t-cont); color: var(--t-cont-ink); font-size: 14px; border-radius: 0 6px 6px 0; }
+/* new rows: a key field the research did not find, and a long Status Detail folded to its first lines (Dan O'Beirne 2026-12-21) */
+.rowdata .notfound { color: #e06c6c; font-style: italic; }
+.rowdata details.clip summary { cursor: pointer; list-style: none; }
+.rowdata details.clip summary::-webkit-details-marker { display: none; }
+.rowdata details.clip summary .more { color: var(--muted); font-size: 12px; text-decoration: underline; }
+.rowdata details.clip[open] summary .pre { display: none; }
+.rowdata details.clip[open] summary .more::before { content: "show less "; }
+.rowdata details.clip[open] summary .more { font-size: 0; }
+.rowdata details.clip[open] summary .more::before { font-size: 12px; }
+.rowdata details.clip .full { white-space: pre-wrap; }
+.card .cnote .bff { font-size: 13px; }
