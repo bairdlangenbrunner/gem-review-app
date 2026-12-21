@@ -276,10 +276,10 @@
     }
     // the batch countries as checkboxes (any ticked country matches; none ticked = every country), each with its live count under the other filters
     function renderCountries() {
-      var box = $("f-country"), all = countries(), hid = hiddenCountries(), fs = FS();
+      var box = $("f-country"), all = countries(), fs = FS();
       renderFuel();
       renderScope();
-      box.hidden = all.length < 2 && !hid.length;
+      box.hidden = all.length < 2;
       if (box.hidden) return;
       var q = fs.q.trim().toLowerCase(), c = {};
       all.forEach(function (k) { c[k] = 0; });
@@ -293,8 +293,7 @@
       box.innerHTML = '<details class="cdrop"' + (open ? " open" : "") + '><summary>country</summary><div class="cmenu"><input type="search" class="csearch" placeholder="find a country" value="' + esc(CQ) + '"><button type="button" class="ctoggle"></button>' + all.map(function (k) {
         return '<label class="check"><input type="checkbox" value="' + esc(k) + '"' + (!n || fs.country.indexOf(k) >= 0 ? " checked" : "") +
           "> " + esc(cname(k)) + " (" + c[k] + ")</label>";
-      }).join("") + "</div></details>" + (hid.length ? '<span class="cdone" title="every change and asked item in these countries has a decision, so the build left them out (review_data.py --include-done shows them)">all decided, hidden: ' +
-        esc(hid.map(cname).join(", ")) + "</span>" : "");
+      }).join("") + "</div></details>";   // no "all decided, hidden" note beside it (Baird 2026-12-21)
       filterCountryMenu();
     }
     // fuel: the same checkbox dropdown (none ticked = no filter in the data model, all ticked = same thing)
