@@ -71,7 +71,11 @@
       var b = ((A.D && A.D.batches) || []).filter(function (x) { return x.dir === dir; })[0];
       return b || {dir: dir, label: dir, apply_order: "?"};
     }
-    function rowLabel(p) { return p.new ? "new row" : p.live_row == null ? "row gone" : "row " + p.live_row; }
+    function dupLabel(p) {
+      var st = (p.items || []).filter(function (it) { return it.kind === "dedupe"; }), n = st.filter(function (it) { return it.action === "delete"; }).length;
+      return n ? n + (n === 1 ? " row" : " rows") + " to delete" : st.length ? "rows stay" : "flagged by the check";
+    }
+    function rowLabel(p) { return p.dup ? dupLabel(p) : p.new ? "new row" : p.live_row == null ? "row gone" : "row " + p.live_row; }
     function link(u) { return '<a href="' + esc(u) + '" target="_blank" rel="noopener">' + esc(u) + "</a>"; }
     function short(v, n) { v = String(v == null ? "" : v); return v.length > n ? v.slice(0, n - 1) + "…" : v; }
     // a record a machine or a directed session write made, not a reviewer's click
@@ -129,7 +133,7 @@
       renderLowSwitch();
     }
     // the first card the tab lists: one "hide done" leaves out is skipped, so going back to a tab never reopens a finished vessel
-    var EMPTY_OPEN = false;
+    var EMPTY_OPEN = false, LANDED = false;
     function firstInQueue() { return S.visible.filter(function (i) { return inQueue(A.cards()[i]) && !A.queueHides(i); })[0]; }
     function onQtabClick(e) {
       var b = e.target.closest("button[data-qtab]");
@@ -323,55 +327,78 @@
       });
       return rows.sort(function (x, y) { return (x.row == null ? 1e9 : x.row) - (y.row == null ? 1e9 : y.row); });
     }
+    // the rows side by side. A column every row agrees on (the yard, often the status) is left out of the table and named in one line under it.
     function rowsTable(rows) {
       if (!rows.length) return "";
-      return '<table class="rowdata dupcmp"><tr>' + COMPARE_COLS.map(function (c) { return "<th>" + esc(c[1]) + "</th>"; }).join("") + "</tr>" +
+      var same = [], cols = COMPARE_COLS.filter(function (c) {
+        if (c[0] === "row" || c[0] === "name" || rows.length < 2) return true;
+        var v0 = String(rows[0][c[0]] == null ? "" : rows[0][c[0]]);
+        if (!rows.every(function (r) { return String(r[c[0]] == null ? "" : r[c[0]]) === v0; })) return true;
+        if (!blankv(v0)) same.push(c[1] + " " + v0);
+        return false;
+      });
+      return '<table class="rowdata dupcmp"><tr>' + cols.map(function (c) { return "<th>" + esc(c[1]) + "</th>"; }).join("") + "</tr>" +
         rows.map(function (r) {
           var del = r.role === "drop";
-          return '<tr class="' + esc(r.role || "") + '">' + COMPARE_COLS.map(function (c) {
+          return '<tr class="' + esc(r.role || "") + '">' + cols.map(function (c) {
             var v = r[c[0]];
             if (c[0] === "row") return "<td>" + (v == null || v === "" ? '<span class="muted">gone</span>' : esc(v)) + " " + chip(del ? "delete" : "keep", del ? "warn" : "ok", del ? "proposed: delete this row" : "this row stays") + "</td>";
-            return "<td>" + (blankv(v) ? '<span class="muted">(blank)</span>' : esc(v)) + "</td>";
+            return "<td>" + (blankv(v) ? "" : esc(v)) + "</td>";
           }).join("") + "</tr>";
-        }).join("") + "</table>";
+        }).join("") + "</table>" + (same.length ? '<div class="dupsame">every row: ' + esc(same.join(" · ")) + "</div>" : "");
     }
-    function dupIntro(p) {
+    // the top of a duplicates card, drawn as a card of its own with no decision: one line, the rows, and the reason and sources behind a dropdown.
+    // Once every decision under it has a call it grays out like a decided item, and "hide done" hides it (not while a decision just made is still shown).
+    function dupIntro(p, hideDone) {
       var calls = staged(p);
       if (!p.dup || !calls.length) return "";
-      var rows = groupRows(p), nDel = rows.filter(function (r) { return r.role === "drop"; }).length, g = calls[0];
-      var lead = nDel ? nDel + " of these " + rows.length + " rows " + (nDel === 1 ? "is a ship" : "are ships") + " entered twice." : "These " + rows.length + " rows are different ships. Nothing is deleted.";
-      return '<div class="dupintro"><div class="body"><b>' + esc(lead) + "</b> " + A.linkText(g.group_why || "") + "</div>" +
-        ((g.urls || []).length ? '<div class="body"><span class="k">sources</span>' + g.urls.map(function (u) { return A.urlLink(u); }).join(" · ") + "</div>" : "") +
-        rowsTable(rows) + "</div>";
+      var done = calls.every(function (it) { return !!(it.call && it.reviewed); });
+      if (done && hideDone && !calls.some(function (it) { return A.S.stay && A.S.stay[it.key]; })) return "";
+      var rows = groupRows(p), nDel = rows.filter(function (r) { return r.role === "drop"; }).length, g = calls[0], nSrc = (g.urls || []).length;
+      var lead = nDel ? nDel + " of these " + rows.length + " rows " + (nDel === 1 ? "is a ship" : "are ships") + " entered twice" : "These " + rows.length + " rows are different ships";
+      var why = (g.group_why ? '<div class="dtxt">' + A.linkText(g.group_why) + "</div>" : "") +
+        (nSrc ? '<div class="dtxt">' + g.urls.map(function (u) { return A.urlLink(u); }).join("<br>") + "</div>" : "");
+      return '<div class="item dupintro' + (done ? " done" : "") + '"><div class="row1">' + chip("the rows", "", "the rows this card is about; the decisions are below") + " <b>" + esc(lead) + "</b></div>" + rowsTable(rows) +
+        (why ? '<details class="dupnotes" data-more><summary>why' + (nSrc ? " and " + nSrc + " source" + (nSrc === 1 ? "" : "s") : "") + "</summary>" + why + "</details>" : "") + "</div>";
     }
-    // the values the row to delete has that its kept row does not: shown only when there are any
+    function rowsText(rs) {       // 914, 915, 916, 919 -> "rows 914 to 916 and 919"
+      rs = (rs || []).slice().sort(function (x, y) { return x - y; });
+      if (!rs.length) return "";
+      var runs = [], i = 0;
+      while (i < rs.length) { var j = i; while (j + 1 < rs.length && rs[j + 1] === rs[j] + 1) j++; runs.push(j > i + 1 ? rs[i] + " to " + rs[j] : j > i ? rs[i] + " and " + rs[j] : String(rs[i])); i = j + 1; }
+      return (rs.length > 1 ? "rows " : "row ") + (runs.length > 1 ? runs.slice(0, -1).join(", ") + " and " + runs[runs.length - 1] : runs[0]);
+    }
+    // the short reading of a decision, beside its head: which kept row it is the same ship as
+    function dedupeWhere(it) {
+      if (it.action !== "delete") return "";
+      var ks = it.keep_rows || [];
+      return ks.length === 1 ? "same ship as row " + ks[0] : ks.length ? "one of " + rowsText(ks) : "";
+    }
+    // the values the row to delete has that its kept row does not
     function losesTable(it) {
       var ls = it.loses || [];
       if (it.action !== "delete" || !ls.length) return "";
-      return '<div class="body"><b>This row has values the kept row does not.</b> Deleting it loses them unless they are moved first.</div><table class="rowdata dupcmp"><tr><th>column</th><th>row to delete</th><th>kept row</th></tr>' +
-        ls.map(function (l) { return "<tr><td>" + esc(l.column) + "</td><td>" + esc(l.value) + "</td><td>" + ((l.kept || []).length ? esc(l.kept.join("; ")) : '<span class="muted">(blank)</span>') + "</td></tr>"; }).join("") + "</table>";
+      return '<div class="dtxt">Deleting the row loses these unless they are moved to the kept row first.</div><table class="rowdata dupcmp"><tr><th>column</th><th>row to delete</th><th>kept row</th></tr>' +
+        ls.map(function (l) { return "<tr><td>" + esc(l.column) + "</td><td>" + esc(l.value) + "</td><td>" + esc((l.kept || []).join("; ")) + "</td></tr>"; }).join("") + "</table>";
     }
-    // the notes dropdown of a decision: what each button does, and why the duplicate check flagged the row
-    var BUTTON_TEXT = {"delete": "Accept: the row is a duplicate and is deleted from the sheet in the next delete run. Reject: it is a ship of its own and stays. Hold: undecided.",
-                       keep: "Accept: the rows are different ships and all stay; nothing is written. Reject: one of them is a duplicate, so say which in the note. Hold: undecided."};
     function flagged(it) {
       var ps = it.pairs || [];
       if (!ps.length) return "";
       var mine = it.action === "delete" ? it.drop_row : null;
       var li = ps.map(function (x) {
         var t = (x.rows || []).map(function (r, i) { return r === mine ? null : "row " + r + " " + ((x.names || [])[i] || "(no name)"); }).filter(Boolean).join(mine != null ? "" : " and ");
-        return "<li>" + esc(t) + (x.low ? ' <span class="muted">(rated a sister ship, not a duplicate)</span>' : "") + "</li>";
+        return "<li>" + esc(t) + (x.low ? ' <span class="muted">(rated a sister ship)</span>' : "") + "</li>";
       }).join("");
-      return '<div class="dtxt">' + (mine != null ? "The duplicate check matched this row with " + ps.length + " other" + (ps.length === 1 ? "" : "s") + " on yard, owner and capacity. This decision answers all of them:"
-        : "The duplicate check matched these pairs on yard, owner and capacity. This decision answers all of them:") + "<ul>" + li + "</ul></div>";
+      return "<ul>" + li + "</ul>";
     }
+    function fold(summary, inner) { return inner ? '<details class="dupnotes" data-more><summary>' + summary + "</summary>" + inner + "</details>" : ""; }
+    // a decision is its head line and its buttons; everything else sits behind a dropdown named for what it holds
     function dedupeBody(it) {
-      var h = "";
-      if (it.summary) h += '<div class="body">' + esc(it.summary) + "</div>";
-      if (it.why) h += '<div class="body">' + A.linkText(it.why) + "</div>";
-      h += losesTable(it);
-      if (it.backend_resolved) h += '<div class="body"><span class="k">backend</span>' + esc(it.backend_resolved) + "</div>";
-      h += '<details class="dupnotes" data-more><summary>notes</summary><div class="dtxt">' + esc(BUTTON_TEXT[it.action] || "") + "</div>" + flagged(it) + "</details>";
+      var nL = (it.loses || []).length, nP = (it.pairs || []).length;
+      var why = [it.action === "delete" ? "" : it.summary, it.why].filter(Boolean).map(function (t) { return '<div class="dtxt">' + A.linkText(t) + "</div>"; }).join("");
+      var h = (it.backend_resolved ? '<div class="body"><span class="k">backend</span>' + esc(it.backend_resolved) + "</div>" : "") +
+        '<div class="dupfolds">' + fold("why", why) + fold(nL + " value" + (nL === 1 ? "" : "s") + " only this row has", losesTable(it)) +
+        fold(nP + (it.action === "delete" ? " row" + (nP === 1 ? "" : "s") + " the check matched it with" : " pair" + (nP === 1 ? "" : "s") + " the check flagged"), flagged(it)) + "</div>";
       return {html: h, used: USED};
     }
     function itemBody(it) {
@@ -598,7 +625,20 @@
         $("duplow").addEventListener("change", onLowSwitch);
       },
       // the queue lists one tab at a time; opening a card from the other tab (a link, a search hit) switches to it
-      renderQueue: function () { renderQtabs(); return false; },
+      renderQueue: function () {
+        // once, on the first draw: a page that opens on a tab with nothing to list (every suggestion decided) moves to the first tab that has cards,
+        // and the open card is one that tab lists, so the list and the card never show different tabs
+        if (!LANDED && S.visible.length) {
+          LANDED = true;
+          if (firstInQueue() == null) {
+            var alt = QTABS.map(function (t) { return t[0]; }).filter(function (t) { return S.visible.some(function (i) { var p = A.cards()[i]; return qtabOf(p) === t && !(S.hideDone && A.cardDone(p)); }); })[0];
+            if (alt) QTAB = alt;
+          }
+          var f = firstInQueue();
+          if (f != null && (S.pipe < 0 || !inQueue(A.cards()[S.pipe])) && typeof setTimeout === "function") setTimeout(function () { A.selectPipe(f); }, 0);
+        }
+        renderQtabs(); return false;
+      },
       queueShows: inQueue,
       emptyOpen: function () { return EMPTY_OPEN && firstInQueue() == null; },
       // a tab with no card at all under the filters says so; with "hide done" on, the core's "every vessel in view is done" note stands
@@ -693,11 +733,12 @@
                   label: function (g) { return g === "dedupe" ? "decisions" : g === "duplicate" ? "other pairs the duplicate check flagged" : (KIND_LABEL[g] || g); }},
       cardIntro: dupIntro,
       bulkButtons: function (p) { return p.dup ? "" : null; },
-      itemWhere: function (it) { if (it.kind === "dedupe") return "";
+      itemWhere: function (it) { if (it.kind === "dedupe") return dedupeWhere(it);
         return (it.live_rows || []).length ? (it.live_rows.length > 1 ? "rows " : "row ") + it.live_rows.join(", ") : ""; },
       itemChips: function (it) {
         var out = it.backend_resolved ? chip("settled in the backend", "ok", it.backend_resolved) : "";
         if (it.kind === "dedupe" && CONF_CHIP[it.confidence]) out += " " + chip(CONF_CHIP[it.confidence][0], CONF_CHIP[it.confidence][1], CONF_CHIP[it.confidence][2]);
+        if (it.kind === "dedupe" && it.action === "delete" && (it.loses || []).length) out += " " + chip("loses " + it.loses.length + " value" + (it.loses.length === 1 ? "" : "s"), "warn", "this row holds values its kept row does not; open the dropdown below to see them");
         if (it.kind === "duplicate" && it.low) out += " " + chip("sister ships", "", "the check rates this pair as probably sister ships, not the same ship");
         return out;
       },
