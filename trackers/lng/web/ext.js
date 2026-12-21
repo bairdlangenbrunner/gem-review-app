@@ -93,22 +93,7 @@
                     "new": "vessels the backend sheet does not have yet: each card is one new row, added by hand once accepted",
                     duplicates: "rows that may be the same vessel entered twice: each card shows the rows once, then one accept / hold / reject decision per row to delete"};
     function qtabOf(p) { return p.dup ? "duplicates" : p.new ? "new" : "suggestions"; }
-    // pairs the duplicate check rates as sister ships (LOW) stay out of the duplicates tab unless this switch is on
-    var SHOW_LOW = false;
-    try { SHOW_LOW = localStorage.getItem("lng-dup-low") === "1"; } catch (e) { /* ignore */ }
-    function renderLowSwitch() {
-      var box = $("duplow");
-      if (!box) return;
-      box.hidden = QTAB !== "duplicates";
-      var n = A.cards().filter(function (p) { return p.dup; }).reduce(function (t, p) { return t + p.items.filter(function (it) { return it.low; }).length; }, 0);
-      box.innerHTML = '<label class="check"' + A.tipAttrs("pairs the duplicate check matched on yard, owner and capacity whose names carry different ship numbers: probably sister ships, not the same ship") + '><input type="checkbox"' + (SHOW_LOW ? " checked" : "") + "> show sister ships (" + n + ")</label>";
-    }
-    function onLowSwitch(e) {
-      if (!e.target || e.target.type !== "checkbox") return;
-      SHOW_LOW = !!e.target.checked;
-      try { localStorage.setItem("lng-dup-low", SHOW_LOW ? "1" : "0"); } catch (x) { /* ignore */ }
-      A.refilter();
-    }
+    // a pair the duplicate check rates as sister ships (LOW) is never listed: there is nothing to decide on it (Baird 2026-12-21)
     function inQueue(p) { return qtabOf(p) === QTAB; }
     function setQtab(t) {
       QTAB = t;
@@ -130,7 +115,6 @@
         return '<button type="button" role="tab" data-qtab="' + t[0] + '" aria-selected="' + (QTAB === t[0]) + '"' + A.tipAttrs(QTAB_TIP[t[0]] + ". " + k.open + " of the " + k.n + " listed still open") + ">" +
           t[1] + ' <span class="n">' + k.n + "</span></button>";
       }).join("");
-      renderLowSwitch();
     }
     // the first card the tab lists: one "hide done" leaves out is skipped, so going back to a tab never reopens a finished vessel
     var EMPTY_OPEN = false, LANDED = false;
@@ -387,7 +371,7 @@
       var mine = it.action === "delete" ? it.drop_row : null;
       var li = ps.map(function (x) {
         var t = (x.rows || []).map(function (r, i) { return r === mine ? null : "row " + r + " " + ((x.names || [])[i] || "(no name)"); }).filter(Boolean).join(mine != null ? "" : " and ");
-        return "<li>" + esc(t) + (x.low ? ' <span class="muted">(rated a sister ship)</span>' : "") + "</li>";
+        return "<li>" + esc(t) + "</li>";
       }).join("");
       return "<ul>" + li + "</ul>";
     }
@@ -580,11 +564,11 @@
       item_calls: TB.item_calls || {conflict: ["accept", "hold", "reject", "resolved"], dedupe: ["accept", "hold", "reject"]},
       // a duplicates card is its items: they show whatever the kind filter says
       itemsInView: function (fs, o, p) { return !!(p && p.dup); },
-      // a sister-ship pair is listed only with the switch on; a duplicates card is done when every item in view has a call
-      match: function (o) { return !(o._item && o.low && !SHOW_LOW); },
+      // a sister-ship pair is never listed; a duplicates card is done when every item in view has a call
+      match: function (o) { return !(o._item && o.low); },
       cardDone: function (p) {
         if (!p.dup) return null;
-        var rel = p.items.filter(function (it) { return SHOW_LOW || !it.low; });
+        var rel = p.items.filter(function (it) { return !it.low; });
         return rel.length > 0 && rel.every(function (it) { return !!(it.call && it.reviewed); });
       },
       other_calls: TB.other_calls || ["resolved", "needs_research"],
@@ -597,7 +581,7 @@
       help: help,
       info: info,
       slots: {
-        "queue-pane": '<div id="qtabs" class="tabs qtabs" role="tablist" aria-label="queue"></div><div id="duplow" class="duplow" hidden></div>',
+        "queue-pane": '<div id="qtabs" class="tabs qtabs" role="tablist" aria-label="queue"></div>',
         "header-buttons": '<button id="sync" class="ghost" hidden>&#8635; sync backend</button>' +
           '<button id="push" class="ghost" hidden data-tip="write the accepted lines and suggestions to the live backend sheet, after you confirm the list">&#8682; push changes</button>'
       },
@@ -622,7 +606,6 @@
         $("sync").dataset.tip = "pull the live sheet, rebuild, and settle what the backend already holds";
         $("push").hidden = !St.caps.push;
         $("qtabs").addEventListener("click", onQtabClick);
-        $("duplow").addEventListener("change", onLowSwitch);
       },
       // the queue lists one tab at a time; opening a card from the other tab (a link, a search hit) switches to it
       renderQueue: function () {
@@ -739,7 +722,6 @@
         var out = it.backend_resolved ? chip("settled in the backend", "ok", it.backend_resolved) : "";
         if (it.kind === "dedupe" && CONF_CHIP[it.confidence]) out += " " + chip(CONF_CHIP[it.confidence][0], CONF_CHIP[it.confidence][1], CONF_CHIP[it.confidence][2]);
         if (it.kind === "dedupe" && it.action === "delete" && (it.loses || []).length) out += " " + chip("loses " + it.loses.length + " value" + (it.loses.length === 1 ? "" : "s"), "warn", "this row holds values its kept row does not; open the dropdown below to see them");
-        if (it.kind === "duplicate" && it.low) out += " " + chip("sister ships", "", "the check rates this pair as probably sister ships, not the same ship");
         return out;
       },
       itemBody: itemBody,
