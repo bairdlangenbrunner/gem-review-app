@@ -23,6 +23,8 @@ dialog[data-kind="geo"] pre { max-height: 180px; overflow: auto; font-size: 12px
 /* the queue tabs above the pipeline list: suggestions | new, as on the GOGPT page */
 .qtabs { margin: 0; padding: 6px 10px 0; flex: 0 0 auto; }
 .qtabs button { font-size: 14px; }
+/* both tab rows span the full width of the list, each tab the same width (Baird 2026-12-21) */
+.qtabs button { flex: 1 1 0; text-align: center; }
 .qtabs button .n { color: var(--muted); font-weight: 400; }
 /* the new tab's sub-tabs: new pipelines | leads */
 .qsubs { padding-top: 4px; }
