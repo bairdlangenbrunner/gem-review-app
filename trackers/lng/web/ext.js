@@ -87,7 +87,7 @@
     try { var savedTab = localStorage.getItem("lng-qtab"); if (savedTab === "new" || savedTab === "duplicates") QTAB = savedTab; } catch (e) { /* ignore */ }
     var QTAB_TIP = {suggestions: "changes the research proposes to vessels already in the backend sheet, and the items with no vessel",
                     "new": "vessels the backend sheet does not have yet: each card is one new row, added by hand once accepted",
-                    duplicates: "rows that may be the same vessel entered twice: accept a delete and a maintainer deletes the row by hand; accept a keep and the rows stay apart"};
+                    duplicates: "rows that may be the same vessel entered twice: each card shows the rows once, then one accept / hold / reject decision per row to delete"};
     function qtabOf(p) { return p.dup ? "duplicates" : p.new ? "new" : "suggestions"; }
     // pairs the duplicate check rates as sister ships (LOW) stay out of the duplicates tab unless this switch is on
     var SHOW_LOW = false;
@@ -303,48 +303,81 @@
 
     // ---- kinds and items ----
     var KIND_LABEL = {fill: "fill a blank", change: "change a value", "delete": "clear a value", ref: "source link only", new_row: "new row",
-                      conflict: "conflict", flag: "discovery flag", manual: "manual review", proposed_bucket: "proposed row", duplicate: "possible duplicate", dedupe: "duplicate call"};
+                      conflict: "conflict", flag: "discovery flag", manual: "manual review", proposed_bucket: "proposed row", duplicate: "possible duplicate", dedupe: "duplicate decision"};
     var USED = {title: 1, detail: 1, urls: 1, live_rows: 1, row_ids: 1, conflict_index: 1, conflict_match: 1, conflict_decision: 1, backend_resolved: 1, logged_call: 1, pid: 1,
                 action: 1, compare: 1, group: 1, group_label: 1, match_key: 1, match_keys: 1, keep_rows: 1, confidence: 1,
-                pairs: 1, loses: 1, drop_ids: 1, keep_ids: 1, low: 1, reports: 1, severity: 1, tier: 1, reason: 1, builder: 1, owner: 1};
-    // a duplicate call: what accepting it does, then the rows side by side as the sheet has them now
-    var ACTION_TEXT = {"delete": "Accepting this says the row is a duplicate. Nothing is written by the page: a maintainer deletes the row by hand, and a sync then marks this settled.",
-                       keep: "Accepting this says the rows are different vessels and stay as they are. Nothing is written to the sheet."};
-    var CONF_CHIP = {G: ["high confidence", "ok", "the sources settle it"], Y: ["medium confidence: a judgment call", "warn", "the sources point this way but do not settle it; read the reason before accepting"]};
+                pairs: 1, loses: 1, drop_ids: 1, keep_ids: 1, summary: 1, why: 1, head: 1, group_why: 1, drop_row: 1, name: 1, low: 1, reports: 1, severity: 1, tier: 1, reason: 1, builder: 1, owner: 1};
+    // ---- a duplicates card: the group's reason, sources and rows once at the top (dupIntro), then one short decision per staged row ----
+    var CONF_CHIP = {Y: ["judgment call", "warn", "the sources point this way but do not settle it; read the reason before accepting"]};
     var COMPARE_COLS = [["row", "row"], ["name", "Name"], ["imo", "IMO"], ["hull", "hull"], ["shipowner", "owner"], ["shipbuilder", "yard"], ["contract", "contract"], ["delivery", "delivery"], ["status", "status"]];
-    function compareTable(it) {
-      var rows = it.compare || [];
+    function staged(p) { return (p.items || []).filter(function (it) { return it.kind === "dedupe"; }); }
+    // every row the card's decisions name, once, in sheet order; a row any decision deletes is marked delete
+    function groupRows(p) {
+      var by = {}, rows = [];
+      staged(p).forEach(function (it) {
+        (it.compare || []).forEach(function (r) {
+          var k = r.row + "|" + r.name;
+          if (!by[k]) { by[k] = Object.assign({}, r); rows.push(by[k]); }
+          else if (r.role === "drop") by[k].role = "drop";
+        });
+      });
+      return rows.sort(function (x, y) { return (x.row == null ? 1e9 : x.row) - (y.row == null ? 1e9 : y.row); });
+    }
+    function rowsTable(rows) {
       if (!rows.length) return "";
       return '<table class="rowdata dupcmp"><tr>' + COMPARE_COLS.map(function (c) { return "<th>" + esc(c[1]) + "</th>"; }).join("") + "</tr>" +
         rows.map(function (r) {
-          var role = r.role === "drop" ? "delete" : r.role === "keep" ? "keep" : "";
+          var del = r.role === "drop";
           return '<tr class="' + esc(r.role || "") + '">' + COMPARE_COLS.map(function (c) {
             var v = r[c[0]];
-            if (c[0] === "row") return "<td>" + (v == null || v === "" ? '<span class="muted">gone</span>' : esc(v)) + (role ? " " + chip(role, role === "delete" ? "warn" : "ok", role === "delete" ? "the call deletes this row" : "this row stays") : "") + "</td>";
+            if (c[0] === "row") return "<td>" + (v == null || v === "" ? '<span class="muted">gone</span>' : esc(v)) + " " + chip(del ? "delete" : "keep", del ? "warn" : "ok", del ? "proposed: delete this row" : "this row stays") + "</td>";
             return "<td>" + (blankv(v) ? '<span class="muted">(blank)</span>' : esc(v)) + "</td>";
           }).join("") + "</tr>";
         }).join("") + "</table>";
     }
-    // the cells the row to delete has that no kept row has: what the delete would lose unless a fix batch moves it
+    function dupIntro(p) {
+      var calls = staged(p);
+      if (!p.dup || !calls.length) return "";
+      var rows = groupRows(p), nDel = rows.filter(function (r) { return r.role === "drop"; }).length, g = calls[0];
+      var lead = nDel ? nDel + " of these " + rows.length + " rows " + (nDel === 1 ? "is a ship" : "are ships") + " entered twice." : "These " + rows.length + " rows are different ships. Nothing is deleted.";
+      return '<div class="dupintro"><div class="body"><b>' + esc(lead) + "</b> " + A.linkText(g.group_why || "") + "</div>" +
+        ((g.urls || []).length ? '<div class="body"><span class="k">sources</span>' + g.urls.map(function (u) { return A.urlLink(u); }).join(" · ") + "</div>" : "") +
+        rowsTable(rows) + "</div>";
+    }
+    // the values the row to delete has that its kept row does not: shown only when there are any
     function losesTable(it) {
       var ls = it.loses || [];
-      if (it.action !== "delete") return "";
-      if (!ls.length) return '<div class="body muted">The row to delete has no fact the kept rows lack.</div>';
-      return '<div class="body"><b>Only this row has:</b> move what is right to the kept row in a fix batch before deleting.</div><table class="rowdata dupcmp"><tr><th>column</th><th>this row</th><th>kept row</th></tr>' +
+      if (it.action !== "delete" || !ls.length) return "";
+      return '<div class="body"><b>This row has values the kept row does not.</b> Deleting it loses them unless they are moved first.</div><table class="rowdata dupcmp"><tr><th>column</th><th>row to delete</th><th>kept row</th></tr>' +
         ls.map(function (l) { return "<tr><td>" + esc(l.column) + "</td><td>" + esc(l.value) + "</td><td>" + ((l.kept || []).length ? esc(l.kept.join("; ")) : '<span class="muted">(blank)</span>') + "</td></tr>"; }).join("") + "</table>";
     }
-    // the pairs the duplicate check flagged that this call answers, folded into it
-    function pairsList(it) {
+    // the notes dropdown of a decision: what each button does, and why the duplicate check flagged the row
+    var BUTTON_TEXT = {"delete": "Accept: the row is a duplicate and is deleted from the sheet in the next delete run. Reject: it is a ship of its own and stays. Hold: undecided.",
+                       keep: "Accept: the rows are different ships and all stay; nothing is written. Reject: one of them is a duplicate, so say which in the note. Hold: undecided."};
+    function flagged(it) {
       var ps = it.pairs || [];
       if (!ps.length) return "";
-      return '<details class="duppairs"><summary>answers ' + ps.length + " pair" + (ps.length === 1 ? "" : "s") + " the duplicate check flagged</summary><ul>" +
-        ps.map(function (x) { return "<li>" + esc(x.title) + (x.low ? " " + chip("sister ships", "", "the check rates this pair as probably sister ships") : "") + "</li>"; }).join("") + "</ul></details>";
+      var mine = it.action === "delete" ? it.drop_row : null;
+      var li = ps.map(function (x) {
+        var t = (x.rows || []).map(function (r, i) { return r === mine ? null : "row " + r + " " + ((x.names || [])[i] || "(no name)"); }).filter(Boolean).join(mine != null ? "" : " and ");
+        return "<li>" + esc(t) + (x.low ? ' <span class="muted">(rated a sister ship, not a duplicate)</span>' : "") + "</li>";
+      }).join("");
+      return '<div class="dtxt">' + (mine != null ? "The duplicate check matched this row with " + ps.length + " other" + (ps.length === 1 ? "" : "s") + " on yard, owner and capacity. This decision answers all of them:"
+        : "The duplicate check matched these pairs on yard, owner and capacity. This decision answers all of them:") + "<ul>" + li + "</ul></div>";
+    }
+    function dedupeBody(it) {
+      var h = "";
+      if (it.summary) h += '<div class="body">' + esc(it.summary) + "</div>";
+      if (it.why) h += '<div class="body">' + A.linkText(it.why) + "</div>";
+      h += losesTable(it);
+      if (it.backend_resolved) h += '<div class="body"><span class="k">backend</span>' + esc(it.backend_resolved) + "</div>";
+      h += '<details class="dupnotes" data-more><summary>notes</summary><div class="dtxt">' + esc(BUTTON_TEXT[it.action] || "") + "</div>" + flagged(it) + "</details>";
+      return {html: h, used: USED};
     }
     function itemBody(it) {
+      if (it.kind === "dedupe") return dedupeBody(it);
       var h = "";
-      if (it.kind === "dedupe" && ACTION_TEXT[it.action]) h += '<div class="body"><b>' + esc(ACTION_TEXT[it.action]) + "</b></div>";
       if (it.detail) h += '<div class="body">' + A.linkText(it.detail) + "</div>";
-      h += compareTable(it) + losesTable(it) + pairsList(it);
       if (it.logged_call && it.logged_call !== it.conflict_decision)
         h += '<div class="body">' + chip("the logged call is " + it.logged_call + ", the conflicts file says " + (it.conflict_decision || "nothing") + ": click the call again", "warn",
           "rebuilding the batch reset the conflicts file; clicking the call writes it there again") + "</div>";
@@ -376,7 +409,7 @@
         "<li><b>Chips:</b> <b>in the backend</b>, the sheet already holds the value and its links. <b>value in the backend</b>, the value is there but a link is not. <b>derived</b>, computed from other cells with no page checked. A line from a batch already applied to the sheet shows as accepted.</li>" +
         "<li><b>Filters:</b> decision, kind (fill a blank, change a value, clear a value, source link only, new row) and search sit in the bar at the top. <b>more filters</b> holds column, batch, confidence and decided by, and <b>reset</b> clears them all. " +
         "<b>hide done</b>, next to more filters, drops the vessels with nothing left to decide.</li>" +
-        "<li><b>Items:</b> conflicts (the research disagrees with a value already in the sheet), discovery flags and manual-review entries sit at the end of their vessel's card, or on the <b>items with no vessel</b> card. Possible duplicates sit on the <b>duplicates</b> tab, with the staged duplicate calls: accept one that deletes a row and a maintainer deletes it by hand; accept one that keeps rows apart and nothing changes. " +
+        "<li><b>Items:</b> conflicts (the research disagrees with a value already in the sheet), discovery flags and manual-review entries sit at the end of their vessel's card, or on the <b>items with no vessel</b> card. Possible duplicates sit on the <b>duplicates</b> tab, one card per group of rows. The card gives the reason, the sources and the rows once, then a decision for each row to delete: <b>accept</b> means the row is a duplicate and is deleted in the next delete run, <b>reject</b> means it stays. The page itself never deletes a row. " +
         "A conflict takes accept, hold, reject or resolved; the others take resolved or needs research. Their calls are logged, never pushed.</li>" +
         "</ul><h4>your four calls</h4><ul>" +
         "<li><b>accept:</b> yes, write this to the sheet at the next push.</li>" +
@@ -517,7 +550,7 @@
       hideDoneInFilters: true,
       line_kinds: TB.line_kinds || ["fill", "change", "delete", "ref", "new_row"],
       item_kinds: TB.item_kinds || ["conflict", "flag", "manual", "proposed_bucket", "duplicate", "dedupe"],
-      item_calls: TB.item_calls || {conflict: ["accept", "hold", "reject", "resolved"], dedupe: ["accept", "hold", "reject", "needs_research", "resolved"]},
+      item_calls: TB.item_calls || {conflict: ["accept", "hold", "reject", "resolved"], dedupe: ["accept", "hold", "reject"]},
       // a duplicates card is its items: they show whatever the kind filter says
       itemsInView: function (fs, o, p) { return !!(p && p.dup); },
       // a sister-ship pair is listed only with the switch on; a duplicates card is done when every item in view has a call
@@ -646,7 +679,22 @@
       },
 
       // ---- items ----
-      itemWhere: function (it) { return (it.live_rows || []).length ? (it.live_rows.length > 1 ? "rows " : "row ") + it.live_rows.join(", ") : ""; },
+      // a staged duplicate decision reads like a line: what happens to which row, then accept / hold / reject
+      kindLabel: function (o, L) { return o.kind === "dedupe" && o._item ? (o.action === "delete" ? "delete" : "keep") : (L[o.kind] || o.kind); },
+      kindClass: function (it) { return it.kind === "dedupe" ? (it.action === "delete" ? "warn" : "ok") : ""; },
+      itemHead: function (it) { return it.kind === "dedupe" && it.head ? it.head : (it.title || (KIND_LABEL[it.kind] || it.kind)); },
+      itemButtons: function (it) {
+        if (it.kind !== "dedupe") return null;
+        return it.action === "delete"
+          ? [["accept", "accept", "a duplicate: delete this row"], ["hold", "hold", "undecided: the row stays for now"], ["reject", "reject", "not a duplicate: the row stays"]]
+          : [["accept", "accept", "different ships: every row stays"], ["hold", "hold", "undecided"], ["reject", "reject", "one of these is a duplicate: say which in the note"]];
+      },
+      itemGroup: {of: function (it) { return it.kind; }, open: function (g) { return g === "dedupe"; }, order: function () { return ["dedupe", "conflict", "flag", "manual", "proposed_bucket", "duplicate"]; },
+                  label: function (g) { return g === "dedupe" ? "decisions" : g === "duplicate" ? "other pairs the duplicate check flagged" : (KIND_LABEL[g] || g); }},
+      cardIntro: dupIntro,
+      bulkButtons: function (p) { return p.dup ? "" : null; },
+      itemWhere: function (it) { if (it.kind === "dedupe") return "";
+        return (it.live_rows || []).length ? (it.live_rows.length > 1 ? "rows " : "row ") + it.live_rows.join(", ") : ""; },
       itemChips: function (it) {
         var out = it.backend_resolved ? chip("settled in the backend", "ok", it.backend_resolved) : "";
         if (it.kind === "dedupe" && CONF_CHIP[it.confidence]) out += " " + chip(CONF_CHIP[it.confidence][0], CONF_CHIP[it.confidence][1], CONF_CHIP[it.confidence][2]);

@@ -313,6 +313,13 @@ a.only:hover { color: var(--accent); border-bottom-style: solid; }
 .icall { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
 .icall input[type="text"], .icall input[type="url"] { flex: 1 1 14em; min-width: 10em; }
 .icall .faint { flex-basis: 100%; }
+/* an item whose calls are buttons (T.itemButtons): the same look as a line's accept / hold / reject */
+.icall.ibtns button { min-height: 32px; padding: 2px 14px; }
+.icall.ibtns button[aria-disabled="true"] { opacity: .4; cursor: help; }
+.icall.ibtns .b-accept { color: var(--accept); } .icall.ibtns .b-hold { color: var(--hold); } .icall.ibtns .b-reject { color: var(--reject); }
+.icall.ibtns .b-accept[aria-pressed="true"] { background: var(--accept); border-color: var(--accept); color: var(--panel); font-weight: 600; }
+.icall.ibtns .b-hold[aria-pressed="true"] { background: var(--hold); border-color: var(--hold); color: var(--panel); font-weight: 600; }
+.icall.ibtns .b-reject[aria-pressed="true"] { background: var(--reject); border-color: var(--reject); color: var(--panel); font-weight: 600; }
 .dstat.err, .err { color: var(--t-low-ink); }
 dialog[data-kind="summary"] { max-width: 760px; max-height: 88vh; overflow: auto; }
 dialog[data-kind="info"] { max-width: 640px; max-height: 88vh; overflow: auto; line-height: 1.45; }

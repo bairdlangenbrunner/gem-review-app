@@ -852,6 +852,14 @@
     }).join("");
     var hint = CALL_HINT[it.kind] || CALL_HINT.other || "";
     var refs = T.references != null ? T.references : TB.references;
+    // T.itemButtons(it): [[call, label, tip], ...] draws the calls as buttons, like a line's accept / hold / reject, instead of the select
+    var btns = T.itemButtons ? T.itemButtons(it) : null;
+    if (btns) return '<div class="icall ibtns">' + btns.map(function (b) {
+        return '<button type="button" class="b-' + b[0] + '" data-icallbtn="' + b[0] + '" data-ii="' + it._i + '"' +
+          (dis ? tipAttrs(NOT_YET) + ' aria-disabled="true"' : (b[2] ? tipAttrs(b[2]) : "")) + ' aria-pressed="' + (it.reviewed && it.call === b[0]) + '">' + esc(b[1] || b[0]) + "</button>";
+      }).join("") +
+      '<input type="text" data-inote="' + it._i + '" placeholder="note (optional)" value="' + esc(it.call_note || "") + '"' + (dis ? " disabled" : "") + ">" +
+      '<span class="dstat" id="istat-' + it._i + '" role="status">' + esc(itemStat(it)) + "</span></div>";
     return '<div class="icall"><label' + (dis ? tipAttrs(NOT_YET) : (hint ? tipAttrs(hint) : "")) + '>call <select data-icall="' + it._i + '"' + (dis ? " disabled" : "") + ">" + opts + "</select></label>" +
       '<input type="text" data-inote="' + it._i + '" placeholder="note' + (T.itemNoteHint ? T.itemNoteHint(it) : "") + '" value="' + esc(it.call_note || "") + '"' + (dis ? " disabled" : "") + ">" +
       (refs ? '<input type="url" data-iref="' + it._i + '" placeholder="source link, if you have one" value="' + esc(it.call_reference || "") + '"' + (dis ? " disabled" : "") + ">" : "") +
@@ -885,7 +893,7 @@
       if (!by[g]) return;
       // every group starts collapsed on a freshly opened card unless it is the only one; a group the
       // reviewer opens stays open across re-renders of the SAME card (igOpen resets in selectPipe)
-      var open = g in S.igOpen ? S.igOpen[g] : T.openLoneGroup !== false && order.filter(function (x) { return by[x]; }).length === 1;
+      var open = g in S.igOpen ? S.igOpen[g] : (G.open && G.open(g)) || T.openLoneGroup !== false && order.filter(function (x) { return by[x]; }).length === 1;
       var nOpen = by[g].filter(isOpenItem).length;
       var cnt = T.groupCount ? T.groupCount(by[g], nOpen) : "(" + (nOpen ? nOpen + " open of " + by[g].length : by[g].length + ", all called") + ")";
       h += '<details class="igroup" data-g="' + esc(g) + '"' + (open ? " open" : "") + "><summary>" + esc(G.label(g)) +
@@ -943,6 +951,7 @@
     if (flat) {
       S.shown = [];
       h += '</div><div class="flatcard">';   // closes the card head first, so only the head pins
+      if (T.cardIntro) h += T.cardIntro(p) || "";      // T.cardIntro(p): a block of the tracker's own above the lines and items (LNG: a duplicates card's rows and reason)
       var flatLines = p.lines.filter(function (l) { return !hidesDone() || !doneLine(l); });
       flatLines.forEach(function (l) {
         S.shown.push(l._i);
@@ -1221,7 +1230,7 @@
     if (!t) return;
     var it = ITEMS[+t.getAttribute(sel ? "data-icall" : inp ? "data-inote" : "data-iref")];
     if (!it) return;
-    var box = t.closest(".icall"), call = box.querySelector("select").value, note = box.querySelector("input[data-inote]").value,
+    var box = t.closest(".icall"), selEl = box.querySelector("select"), call = selEl ? selEl.value : (it.call || ""), note = box.querySelector("input[data-inote]").value,
         reference = (box.querySelector("input[data-iref]") || {}).value || "";
     if (!call) { if (sel && it.call) saveItem(it, {key: it.key, undo: true}); return; }
     if (!sel && call === it.call && note === (it.call_note || "") && reference === (it.call_reference || "")) return;
@@ -1542,6 +1551,15 @@
       }
       if (S.tab !== to) { S.tab = to; renderCard(); }
       return;
+    }
+    var ib = e.target.closest("button[data-icallbtn]");      // an item's call button (T.itemButtons); a click on the pressed one takes the call back
+    if (ib) {
+      if (!Store.caps.decide) return notYet();
+      var bit = ITEMS[+ib.getAttribute("data-ii")];
+      if (!bit) return;
+      if (ib.getAttribute("aria-pressed") === "true") return saveItem(bit, {key: bit.key, undo: true});
+      var nb = ib.closest(".icall"), ni = nb && nb.querySelector("input[data-inote]");
+      return saveItem(bit, {key: bit.key, call: ib.getAttribute("data-icallbtn"), note: ni ? ni.value : "", reference: ""});
     }
     var sb = e.target.closest("button[data-suggest]");
     var b = e.target.closest("button[data-decide]");

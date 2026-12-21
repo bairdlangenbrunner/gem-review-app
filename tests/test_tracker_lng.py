@@ -91,5 +91,5 @@ def test_routes_pass_the_plan_token_and_wrap_failures():
 def test_a_duplicate_call_is_its_own_item_kind_with_accept_hold_reject():
     cfg = lng.CONFIG
     assert "dedupe" in cfg.item_kinds and "duplicate" in cfg.item_kinds
-    assert cfg.calls_for("dedupe") == ("accept", "hold", "reject", "needs_research", "resolved")
+    assert cfg.calls_for("dedupe") == ("accept", "hold", "reject")
     assert cfg.calls_for("duplicate") == lng.OTHER_CALLS
