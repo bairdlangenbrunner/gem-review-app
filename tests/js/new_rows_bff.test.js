@@ -43,7 +43,8 @@ function dataset() {
        lines: [newLine("new:kilmore", {"Owner(s)": "Kilmore Energy Ltd [100%]", City: "Kilmore"}, {units: [
          {unit_name: "GT1", fields: {Status: "pre-construction", "Capacity (MW)": "150", "Start year": "2029", "Status Detail": LONG}},
          {unit_name: "GT2", fields: {Status: "operating", "Number Of Engines": "4", "Milestone: operating": "May 2024"}},
-         {unit_name: "GT3", fields: {Status: "shelved"}}]})], items: []},
+         {unit_name: "GT3", fields: {Status: "shelved"}}],
+         bff: {plant: {have: [], add: "IE-35"}, units: [{gem_unit_id: "", unit_name: "GT1", have: [], add: ["IE-35-1"]}], source: "m.csv"}})], items: []},
       {pid: "L9#add", plant_pid: "L9", card_kind: "addition", name: "Aghada power station", dir: "a", country: "Ireland", state: "", units: [],
        lines: [newLine("L9:new:gt5", {Status: "announced", "Capacity (MW)": "100"}, {lane: "newunits", unit_name: "GT5", plant_current: {"Owner(s)": "ESB [100%]"}})], items: []},
       {pid: "L1", plant_pid: "L1", card_kind: "plant", name: "Tawnaghmore power station", dir: "a", country: "Ireland", state: "",
@@ -107,5 +108,14 @@ test("a plant with a suggested change lists the Beyond Fossil Fuels IDs to add, 
     assert.match(h, /<b>Beyond Fossil Fuels ID to add<\/b>: Other IDs \(location\): IE-25 <button[^>]*data-clip="IE-25"[\s\S]*Other IDs \(unit\), unit 1: IE-25-1/);
     var h2 = show(P, "L2");
     assert.match(h2, /Beyond Fossil Fuels ID in the database: IE-5, and on 1 unit/);
+  });
+});
+
+test("a new plant BFF already has shows its BFF codes with copy buttons", function () {
+  var P = page(dataset());
+  return P.booted.then(function () {
+    var h = show(P, "new:kilmore");
+    assert.match(h, /<div class="bffnew"[^>]*><b>Beyond Fossil Fuels ID<\/b>: Other IDs \(location\): IE-35 <button[^>]*data-clip="IE-35"[\s\S]*Other IDs \(unit\), unit GT1: IE-35-1/);
+    assert.doesNotMatch(show(P, "L9#add"), /bffnew/);
   });
 });

@@ -135,3 +135,4 @@ table.pair.units tr.due td { font-weight: 600; background: color-mix(in srgb, va
 .rowdata details.clip[open] summary .more::before { font-size: 12px; }
 .rowdata details.clip .full { white-space: pre-wrap; }
 .card .cnote .bff { font-size: 13px; }
+.line .bffnew { font-size: 13px; margin: 4px 0; }

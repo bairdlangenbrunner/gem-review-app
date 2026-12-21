@@ -257,14 +257,26 @@
     }
     // the plant's Beyond Fossil Fuels gasDB IDs (review_data.py from bff_ids.py, on plants with a suggested change only): a missing one
     // the GEM-BFF crosswalk is sure of, to type into Other IDs while the plant is open, or else the plant ID GEM holds (Dan O'Beirne 2026-12-21)
-    function bffNote(p) {
-      var b = p.bff;
-      if (!b) return "";
+    function bffAdds(b) {
       var adds = [];
       if (b.plant && b.plant.add) adds.push("Other IDs (location): " + esc(b.plant.add) + A.copyBtn(b.plant.add));
       (b.units || []).forEach(function (u) {
         (u.add || []).forEach(function (c) { adds.push("Other IDs (unit), unit " + esc(u.unit_name || u.gem_unit_id) + ": " + esc(c) + A.copyBtn(c)); });
       });
+      return adds;
+    }
+    // a new row BFF already has (Dan O'Beirne 2026-12-21: keep the two datasets matched): its codes, to type into Other IDs when the row is created
+    function bffNewRow(l) {
+      var b = l.bff, adds = b ? bffAdds(b) : [];
+      if (!adds.length) return "";
+      return '<div class="bffnew"' + tipAttrs("this plant is already in the Beyond Fossil Fuels gasDB (" + (b.source || "") + "): one BFF plant in the country has the same name " +
+        "and sits within 3 km, or has the same total capacity when GEM has no point yet, and no GEM plant holds it. A unit code is given only for a clear pair. " +
+        "In the web form, add each to Other IDs with the type Beyond Fossil Fuels.") + "><b>Beyond Fossil Fuels ID</b>: " + adds.join("; ") + "</div>";
+    }
+    function bffNote(p) {
+      var b = p.bff;
+      if (!b) return "";
+      var adds = bffAdds(b);
       var tip = "Beyond Fossil Fuels gasDB IDs, from the GEM-BFF crosswalk (" + (b.source || "no file") + "). An ID is listed to add only when the crosswalk notes raise no doubt, " +
         "the two points are within 3 km and no other GEM plant holds it. In the web form, add it to Other IDs with the type Beyond Fossil Fuels.";
       if (adds.length) return '<span class="bff"' + tipAttrs(tip) + "><b>Beyond Fossil Fuels ID to add</b>: " + adds.join("; ") + "</span>";
@@ -742,6 +754,7 @@
       var h = newUnit(l) || !units.length ? "" :
         '<div class="faint">A plant GEM does not track yet, with ' + units.length + " unit row" + (units.length === 1 ? "" : "s") + " to add under it. One call covers the plant and its units.</div>";
       // a dataset with per-field sources (refs_for) puts them beside each value; an older one keeps the sources table under the values
+      h += bffNewRow(l);
       var pv = l.proposed_values || {}, pkeys = newRowKeys(l, pv, false);
       h += l.refs_for ? newRowTable(pv, l, l, pkeys, l.plant_current) : newRowTable(pv, null, l, pkeys, l.plant_current) + newRowRefs(l.refs_by_col, l);
       // a new plant's unit rows: each one its own small table under the plant fields, with that unit's sources right under it
