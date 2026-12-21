@@ -470,7 +470,9 @@
   }
   // a card is done when it has decidable lines, none is left to decide, and no item to call is still open (uncounted lines and information-only items do not count);
   // "hide done" drops it from the left pane (the open card stays so it does not vanish under the reviewer). An open question keeps the card listed (Baird 2026-12-14)
+  // T.cardDone(p): the tracker's own answer for a card it shapes differently (LNG's duplicates cards hold only items); null leaves the core's rule
   function cardDone(p) {
+    if (T.cardDone) { var d = T.cardDone(p); if (d != null) return d; }
     return p.lines.length > 0 && !p.lines.some(isOpen) && !(p.items || []).some(function (it) { return !INFO_KINDS[it.kind] && isOpenItem(it); });
   }
   // "hide with items" drops every card that carries items to call (information-only items do not count)

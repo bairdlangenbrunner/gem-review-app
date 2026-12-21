@@ -35,8 +35,12 @@ function dataset() {
       {pid: "dup:nyk", dir: "a", name: "Hudong-Zhonghua / NYK", dup: true, live_row: null, new: false, in_backend: false, row_id: "", lines: [], items: [
         {key: "a::dedupe:nyk:0", dir: "a", pid: "dup:nyk", kind: "dedupe", action: "delete", title: "delete row 943: a duplicate of rows 914 to 919", detail: "the program is six ships", urls: ["https://example.org/nyk"],
          live_rows: [943], row_ids: ["R943"], backend_resolved: "", call: null, reviewed: false,
-         compare: [{role: "drop", row: 943, name: "Hudong-Zhonghua (CNOOC, CMES, NYK 3)", imo: "", hull: ""}, {role: "keep", row: 914, name: "Greenergy River", imo: "1023633", hull: "Hull H1886A"}]},
-        {key: "a::duplicate:0", dir: "a", pid: "dup:nyk", kind: "duplicate", title: "2 placeholder/identified pair", detail: "match_key: hudong-zhonghua|nyk|170000", urls: [], live_rows: [909, 943], row_ids: ["R909", "R943"], backend_resolved: "", call: null, reviewed: false}]}
+         compare: [{role: "drop", row: 943, name: "Hudong-Zhonghua (CNOOC, CMES, NYK 3)", imo: "", hull: ""}, {role: "keep", row: 914, name: "Greenergy River", imo: "1023633", hull: "Hull H1886A"}],
+         confidence: "G", pairs: [{title: "rows 909 and 943: Fat'h Al Khair / NYK 3", low: false}, {title: "rows 914 and 943: Greenergy River / NYK 3", low: true}],
+         loses: [{column: "Contract date", value: "29-Dec-2025", kept: ["1-Jul-2025"]}]},
+        {key: "a::duplicate:0", dir: "a", pid: "dup:nyk", kind: "duplicate", title: "2 placeholder/identified pair", detail: "match_key: hudong-zhonghua|nyk|170000", urls: [], live_rows: [909, 943], row_ids: ["R909", "R943"], backend_resolved: "", call: null, reviewed: false}]},
+      {pid: "dup:misc", dir: "a", name: "Hudong-Zhonghua / MISC", dup: true, low_only: true, live_row: null, new: false, in_backend: false, row_id: "", lines: [], items: [
+        {key: "a::duplicate:1", dir: "a", pid: "dup:misc", kind: "duplicate", low: true, title: "rows 1151 and 1152: MISC 6 / MISC 7", detail: "sister ships", urls: [], live_rows: [1151, 1152], row_ids: ["R1151", "R1152"], backend_resolved: "", call: null, reviewed: false}]}
     ]
   };
 }
@@ -72,7 +76,7 @@ test("the extension registers and the page boots on vessels", function () {
   var P = page();
   return P.booted.then(function () {
     var A = P.app.api;
-    assert.equal(A.cards().length, 4);     // two vessels, the items card, the duplicates card
+    assert.equal(A.cards().length, 5);     // two vessels, the items card, two duplicates cards
     assert.equal(A.LINES.length, 7);
     assert.ok(P.hooks() && P.hooks().lineRequest && P.hooks().lineRecord && P.hooks().overlay, "the store is extended");
   });
@@ -470,5 +474,34 @@ test("a third tab lists the duplicates cards: the staged calls take accept, hold
     assert.match(card, /Greenergy River/);
     assert.match(card, /possible duplicate/);
     assert.deepEqual(plain(A.itemVocab ? A.itemVocab({kind: "dedupe"}) : ["accept", "hold", "reject", "needs_research", "resolved"]), ["accept", "hold", "reject", "needs_research", "resolved"]);
+  });
+});
+
+test("duplicates: sister-ship pairs stay hidden until the switch is on; a call shows its confidence, what the delete loses and the pairs it answers; a card with every call made is done", function () {
+  var P = page();
+  return P.booted.then(function () {
+    var A = P.app.api;
+    A.S.hideDone = false;
+    var btn = {getAttribute: function () { return "duplicates"; }};
+    P.$("qtabs")._listeners.click.forEach(function (fn) { fn({target: {closest: function () { return btn; }}}); });
+    assert.match(P.$("qtabs").innerHTML, /duplicates <span class="n">1<\/span>/);       // the sister-ships card is not listed
+    assert.match(P.$("duplow").innerHTML, /show sister ships \(1\)/);
+    assert.equal(P.$("duplow").hidden, false);
+    assert.doesNotMatch(P.$("pipes").innerHTML, /MISC/);
+    var card = P.$("card").innerHTML;
+    assert.match(card, /high confidence/);
+    assert.match(card, /Only this row has:/);
+    assert.match(card, /29-Dec-2025<\/td><td>1-Jul-2025/);
+    assert.match(card, /answers 2 pairs the duplicate check flagged/);
+    // the switch lists the sister-ships card
+    P.$("duplow")._listeners.change.forEach(function (fn) { fn({target: {type: "checkbox", checked: true}}); });
+    assert.match(P.$("qtabs").innerHTML, /duplicates <span class="n">2<\/span>/);
+    assert.match(P.$("pipes").innerHTML, /Hudong-Zhonghua \/ MISC/);
+    P.$("duplow")._listeners.change.forEach(function (fn) { fn({target: {type: "checkbox", checked: false}}); });
+    // a duplicates card is done when every item in view has a person's call
+    var nyk = A.cards().filter(function (p) { return p.pid === "dup:nyk"; })[0];
+    assert.equal(A.cardDone(nyk), false);
+    nyk.items.forEach(function (it) { it.call = "accept"; it.reviewed = true; });
+    assert.equal(A.cardDone(nyk), true);
   });
 });

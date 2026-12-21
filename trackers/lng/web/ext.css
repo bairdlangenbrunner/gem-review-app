@@ -21,3 +21,7 @@ table.rowdata tr.ref td { border-top-style: dashed; }   /* a new row's "X [ref]"
 /* a duplicate call's rows side by side: the row the call deletes is tinted */
 table.dupcmp th { text-align: left; font-weight: 600; }
 table.dupcmp tr.drop td { background: color-mix(in srgb, var(--warn, #b8860b) 10%, transparent); }
+/* the sister-ships switch under the queue tabs, and a call's folded pairs */
+.duplow { padding: 4px 10px; font-size: 12px; }
+details.duppairs { margin: 6px 0; }
+details.duppairs ul { margin: 4px 0 0 1.2em; padding: 0; }
