@@ -481,7 +481,7 @@ test("a third tab lists the duplicates cards: each card gives its rows once and 
   });
 });
 
-test("duplicates: sister-ship pairs stay hidden until the switch is on; a call shows its confidence, what the delete loses and the pairs it answers; a card with every call made is done", function () {
+test("duplicates: sister-ship pairs are never listed; a call shows its confidence, what the delete loses and the pairs it answers; a card with every call made is done", function () {
   var P = page();
   return P.booted.then(function () {
     var A = P.app.api;
@@ -489,8 +489,6 @@ test("duplicates: sister-ship pairs stay hidden until the switch is on; a call s
     var btn = {getAttribute: function () { return "duplicates"; }};
     P.$("qtabs")._listeners.click.forEach(function (fn) { fn({target: {closest: function () { return btn; }}}); });
     assert.match(P.$("qtabs").innerHTML, /duplicates <span class="n">1<\/span>/);       // the sister-ships card is not listed
-    assert.match(P.$("duplow").innerHTML, /show sister ships \(1\)/);
-    assert.equal(P.$("duplow").hidden, false);
     assert.doesNotMatch(P.$("pipes").innerHTML, /MISC/);
     var card = P.$("card").innerHTML;
     // the reason, the sources and the rows are on the card once, above the decisions
@@ -511,18 +509,13 @@ test("duplicates: sister-ship pairs stay hidden until the switch is on; a call s
     // the rows the check matched it with, behind their own dropdown
     assert.match(card, /<summary>2 rows the check matched it with<\/summary>/);
     assert.match(card, /<li>row 909 Fat(&#39;|')h Al Khair<\/li>/);
-    assert.match(card, /row 1217 NYK 4 <span class="muted">\(rated a sister ship\)/);
+    assert.match(card, /<li>row 1217 NYK 4<\/li>/);
     // accept / hold / reject buttons, not a call list; a click saves the call
     assert.match(card, /data-icallbtn="accept" data-ii="\d+"[^>]*aria-pressed="false">accept<\/button>/);
     var first = A.cards().filter(function (p) { return p.pid === "dup:nyk"; })[0].items[0];
     var btn2 = {getAttribute: function (k) { return k === "data-icallbtn" ? "accept" : k === "data-ii" ? String(first._i) : "false"; }, closest: function () { return null; }};
     P.$("card")._listeners.click.forEach(function (fn) { fn({target: {closest: function (q) { return /data-icallbtn/.test(q) ? btn2 : null; }}}); });
     assert.deepEqual(P.saved[P.saved.length - 1], [{key: "a::dedupe:nyk:0", call: "accept", note: "", reference: ""}]);
-    // the switch lists the sister-ships card
-    P.$("duplow")._listeners.change.forEach(function (fn) { fn({target: {type: "checkbox", checked: true}}); });
-    assert.match(P.$("qtabs").innerHTML, /duplicates <span class="n">2<\/span>/);
-    assert.match(P.$("pipes").innerHTML, /Hudong-Zhonghua \/ MISC/);
-    P.$("duplow")._listeners.change.forEach(function (fn) { fn({target: {type: "checkbox", checked: false}}); });
     // a duplicates card is done when every item in view has a person's call
     var nyk = A.cards().filter(function (p) { return p.pid === "dup:nyk"; })[0];
     assert.equal(A.cardDone(nyk), false);

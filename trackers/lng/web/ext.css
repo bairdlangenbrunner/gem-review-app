@@ -23,8 +23,6 @@ table.dupcmp { table-layout: auto; font-size: 15px; }
 table.dupcmp th { text-align: left; font-weight: 600; }
 table.dupcmp td:first-child { width: auto; color: inherit; white-space: nowrap; }
 table.dupcmp tr.drop td { background: color-mix(in srgb, var(--warn, #b8860b) 10%, transparent); }
-/* the sister-ships switch under the queue tabs */
-.duplow { padding: 4px 10px; font-size: 12px; }
 /* a duplicates card: the rows as a card of their own, then one line per decision; everything else behind dropdowns, in the card's own type sizes */
 details.dupnotes ul { margin: 4px 0 0 1.2em; padding: 0; }
 .dupintro table.dupcmp { margin-top: 10px; }
