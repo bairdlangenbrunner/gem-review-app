@@ -89,6 +89,22 @@
                     "new": "vessels the backend sheet does not have yet: each card is one new row, added by hand once accepted",
                     duplicates: "rows that may be the same vessel entered twice: accept a delete and a maintainer deletes the row by hand; accept a keep and the rows stay apart"};
     function qtabOf(p) { return p.dup ? "duplicates" : p.new ? "new" : "suggestions"; }
+    // pairs the duplicate check rates as sister ships (LOW) stay out of the duplicates tab unless this switch is on
+    var SHOW_LOW = false;
+    try { SHOW_LOW = localStorage.getItem("lng-dup-low") === "1"; } catch (e) { /* ignore */ }
+    function renderLowSwitch() {
+      var box = $("duplow");
+      if (!box) return;
+      box.hidden = QTAB !== "duplicates";
+      var n = A.cards().filter(function (p) { return p.dup; }).reduce(function (t, p) { return t + p.items.filter(function (it) { return it.low; }).length; }, 0);
+      box.innerHTML = '<label class="check"' + A.tipAttrs("pairs the duplicate check matched on yard, owner and capacity whose names carry different ship numbers: probably sister ships, not the same ship") + '><input type="checkbox"' + (SHOW_LOW ? " checked" : "") + "> show sister ships (" + n + ")</label>";
+    }
+    function onLowSwitch(e) {
+      if (!e.target || e.target.type !== "checkbox") return;
+      SHOW_LOW = !!e.target.checked;
+      try { localStorage.setItem("lng-dup-low", SHOW_LOW ? "1" : "0"); } catch (x) { /* ignore */ }
+      A.refilter();
+    }
     function inQueue(p) { return qtabOf(p) === QTAB; }
     function setQtab(t) {
       QTAB = t;
@@ -110,6 +126,7 @@
         return '<button type="button" role="tab" data-qtab="' + t[0] + '" aria-selected="' + (QTAB === t[0]) + '"' + A.tipAttrs(QTAB_TIP[t[0]] + ". " + k.open + " of the " + k.n + " listed still open") + ">" +
           t[1] + ' <span class="n">' + k.n + "</span></button>";
       }).join("");
+      renderLowSwitch();
     }
     // the first card the tab lists: one "hide done" leaves out is skipped, so going back to a tab never reopens a finished vessel
     var EMPTY_OPEN = false;
@@ -288,10 +305,12 @@
     var KIND_LABEL = {fill: "fill a blank", change: "change a value", "delete": "clear a value", ref: "source link only", new_row: "new row",
                       conflict: "conflict", flag: "discovery flag", manual: "manual review", proposed_bucket: "proposed row", duplicate: "possible duplicate", dedupe: "duplicate call"};
     var USED = {title: 1, detail: 1, urls: 1, live_rows: 1, row_ids: 1, conflict_index: 1, conflict_match: 1, conflict_decision: 1, backend_resolved: 1, logged_call: 1, pid: 1,
-                action: 1, compare: 1, group: 1, group_label: 1, match_key: 1, match_keys: 1, keep_rows: 1, confidence: 1};
+                action: 1, compare: 1, group: 1, group_label: 1, match_key: 1, match_keys: 1, keep_rows: 1, confidence: 1,
+                pairs: 1, loses: 1, drop_ids: 1, keep_ids: 1, low: 1, reports: 1, severity: 1, tier: 1, reason: 1, builder: 1, owner: 1};
     // a duplicate call: what accepting it does, then the rows side by side as the sheet has them now
     var ACTION_TEXT = {"delete": "Accepting this says the row is a duplicate. Nothing is written by the page: a maintainer deletes the row by hand, and a sync then marks this settled.",
                        keep: "Accepting this says the rows are different vessels and stay as they are. Nothing is written to the sheet."};
+    var CONF_CHIP = {G: ["high confidence", "ok", "the sources settle it"], Y: ["medium confidence: a judgment call", "warn", "the sources point this way but do not settle it; read the reason before accepting"]};
     var COMPARE_COLS = [["row", "row"], ["name", "Name"], ["imo", "IMO"], ["hull", "hull"], ["shipowner", "owner"], ["shipbuilder", "yard"], ["contract", "contract"], ["delivery", "delivery"], ["status", "status"]];
     function compareTable(it) {
       var rows = it.compare || [];
@@ -306,11 +325,26 @@
           }).join("") + "</tr>";
         }).join("") + "</table>";
     }
+    // the cells the row to delete has that no kept row has: what the delete would lose unless a fix batch moves it
+    function losesTable(it) {
+      var ls = it.loses || [];
+      if (it.action !== "delete") return "";
+      if (!ls.length) return '<div class="body muted">The row to delete has no fact the kept rows lack.</div>';
+      return '<div class="body"><b>Only this row has:</b> move what is right to the kept row in a fix batch before deleting.</div><table class="rowdata dupcmp"><tr><th>column</th><th>this row</th><th>kept row</th></tr>' +
+        ls.map(function (l) { return "<tr><td>" + esc(l.column) + "</td><td>" + esc(l.value) + "</td><td>" + ((l.kept || []).length ? esc(l.kept.join("; ")) : '<span class="muted">(blank)</span>') + "</td></tr>"; }).join("") + "</table>";
+    }
+    // the pairs the duplicate check flagged that this call answers, folded into it
+    function pairsList(it) {
+      var ps = it.pairs || [];
+      if (!ps.length) return "";
+      return '<details class="duppairs"><summary>answers ' + ps.length + " pair" + (ps.length === 1 ? "" : "s") + " the duplicate check flagged</summary><ul>" +
+        ps.map(function (x) { return "<li>" + esc(x.title) + (x.low ? " " + chip("sister ships", "", "the check rates this pair as probably sister ships") : "") + "</li>"; }).join("") + "</ul></details>";
+    }
     function itemBody(it) {
       var h = "";
       if (it.kind === "dedupe" && ACTION_TEXT[it.action]) h += '<div class="body"><b>' + esc(ACTION_TEXT[it.action]) + "</b></div>";
       if (it.detail) h += '<div class="body">' + A.linkText(it.detail) + "</div>";
-      h += compareTable(it);
+      h += compareTable(it) + losesTable(it) + pairsList(it);
       if (it.logged_call && it.logged_call !== it.conflict_decision)
         h += '<div class="body">' + chip("the logged call is " + it.logged_call + ", the conflicts file says " + (it.conflict_decision || "nothing") + ": click the call again", "warn",
           "rebuilding the batch reset the conflicts file; clicking the call writes it there again") + "</div>";
@@ -486,6 +520,13 @@
       item_calls: TB.item_calls || {conflict: ["accept", "hold", "reject", "resolved"], dedupe: ["accept", "hold", "reject", "needs_research", "resolved"]},
       // a duplicates card is its items: they show whatever the kind filter says
       itemsInView: function (fs, o, p) { return !!(p && p.dup); },
+      // a sister-ship pair is listed only with the switch on; a duplicates card is done when every item in view has a call
+      match: function (o) { return !(o._item && o.low && !SHOW_LOW); },
+      cardDone: function (p) {
+        if (!p.dup) return null;
+        var rel = p.items.filter(function (it) { return SHOW_LOW || !it.low; });
+        return rel.length > 0 && rel.every(function (it) { return !!(it.call && it.reviewed); });
+      },
       other_calls: TB.other_calls || ["resolved", "needs_research"],
       kind_label: KIND_LABEL,
       kind_tip: {conflict: "the research disagrees with a value already in the sheet; decided by hand, and the call is kept in the batch's conflicts file",
@@ -496,7 +537,7 @@
       help: help,
       info: info,
       slots: {
-        "queue-pane": '<div id="qtabs" class="tabs qtabs" role="tablist" aria-label="queue"></div>',
+        "queue-pane": '<div id="qtabs" class="tabs qtabs" role="tablist" aria-label="queue"></div><div id="duplow" class="duplow" hidden></div>',
         "header-buttons": '<button id="sync" class="ghost" hidden>&#8635; sync backend</button>' +
           '<button id="push" class="ghost" hidden data-tip="write the accepted lines and suggestions to the live backend sheet, after you confirm the list">&#8682; push changes</button>'
       },
@@ -521,6 +562,7 @@
         $("sync").dataset.tip = "pull the live sheet, rebuild, and settle what the backend already holds";
         $("push").hidden = !St.caps.push;
         $("qtabs").addEventListener("click", onQtabClick);
+        $("duplow").addEventListener("change", onLowSwitch);
       },
       // the queue lists one tab at a time; opening a card from the other tab (a link, a search hit) switches to it
       renderQueue: function () { renderQtabs(); return false; },
@@ -605,7 +647,12 @@
 
       // ---- items ----
       itemWhere: function (it) { return (it.live_rows || []).length ? (it.live_rows.length > 1 ? "rows " : "row ") + it.live_rows.join(", ") : ""; },
-      itemChips: function (it) { return it.backend_resolved ? chip("settled in the backend", "ok", it.backend_resolved) : ""; },
+      itemChips: function (it) {
+        var out = it.backend_resolved ? chip("settled in the backend", "ok", it.backend_resolved) : "";
+        if (it.kind === "dedupe" && CONF_CHIP[it.confidence]) out += " " + chip(CONF_CHIP[it.confidence][0], CONF_CHIP[it.confidence][1], CONF_CHIP[it.confidence][2]);
+        if (it.kind === "duplicate" && it.low) out += " " + chip("sister ships", "", "the check rates this pair as probably sister ships, not the same ship");
+        return out;
+      },
       itemBody: itemBody,
 
       progressHtml: function () {
