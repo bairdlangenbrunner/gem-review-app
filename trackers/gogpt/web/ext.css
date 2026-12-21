@@ -121,3 +121,6 @@ table.pair.units tr.due td { font-weight: 600; background: color-mix(in srgb, va
 /* the link in a card head to the status questions on the items tab: a filled button so the researcher sees it (2026-12-11) */
 .card .cnote a.qbtn { display: inline-block; padding: 3px 10px; border-radius: 6px; background: var(--t-cont); color: var(--t-cont-ink); text-decoration: none; border: 1px solid var(--t-cont-ink); }
 .card .cnote a.qbtn:hover { filter: brightness(0.95); }
+
+/* a Latest Activity edit that bites: the sentence saying how it moves the unit's status, under the value table (Dan O'Beirne 2026-12-21) */
+.line .bite { margin: 2px 0 6px; padding: 4px 10px; border-left: 3px solid var(--t-cont-ink); background: var(--t-cont); color: var(--t-cont-ink); font-size: 14px; border-radius: 0 6px 6px 0; }

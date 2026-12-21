@@ -1596,6 +1596,8 @@
         if (l.kind === "new_row") return newRowBody(l);
         if (l.kind === "checked") return checkedBody(l);
         var h = verrBox(l) + A.pairTable(editValueRows(l) + siblingRow(l) + A.refRow(l));
+        // a Latest Activity edit that bites (the dataset's bite sentence): why it is a major change, right under its value
+        if (l.bite) h += '<div class="bite">' + esc(l.bite) + "</div>";
         return h + (l.location ? locationBlock(l.location) : "");
       },
       lineChips: function (l, base) {
@@ -1610,6 +1612,7 @@
           base = [];
         }
         if (l.kind === "plant") chips.push(chip("plant-wide", "oo", "a plant-level field: the export repeats it on every unit row, so the edit lands on every unit row of this plant"));
+        if (l.bite) chips.push(chip("status trigger", "single", "this Latest Activity date changes the unit's status, or will within six months, through the inferred statuses (shelved after two years without news, cancelled after four): " + l.bite));
         if (l.validation_fix) chips.push(chip("validation fix", "oo", "an answer to the database's validation report that carries a value and a source: accept it to type the value into the web form"));
         chips = chips.concat(base);
         if (l.location && l.location.needs_review) chips.push(chip("needs a second look", "single", "the researcher was not sure of this point: check it against the satellite picture before accepting"));

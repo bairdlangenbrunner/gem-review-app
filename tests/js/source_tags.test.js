@@ -109,3 +109,17 @@ test("a new row puts each field's sources beside it instead of a sources table u
     assert.doesNotMatch(h, /<div class="srchead">sources<\/div>/);
   });
 });
+
+test("a Latest Activity edit that bites carries a status trigger chip and says why under its value", function () {
+  var d = dataset();
+  d.plants[0].lines.push(line("L1:G1:latest-activity", {column: "Latest Activity", columns: ["Latest Activity"], kind: "fill", current: {"Latest Activity": ""},
+    proposed_values: {"Latest Activity": "Year: 2024, Month: 2, Day: 21"}, ref_col: "Latest Activity Data Source", current_ref: [], proposed_refs: [NEWS],
+    refs_for: {"Latest Activity": [NEWS]}, field_ref_cols: {"Latest Activity": "Latest Activity Data Source"},
+    bite: "Even with this date the unit is past the two-year mark (February 2026), so it should now be shelved (inferred)."}));
+  var P = page(d);
+  return P.booted.then(function () {
+    var h = show(P, "L1");
+    assert.match(h, />status trigger<\/span>/);
+    assert.match(h, /<div class="bite">Even with this date the unit is past the two-year mark/);
+  });
+});
