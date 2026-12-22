@@ -13,8 +13,8 @@ table.rowdata tr.ref td { border-top-style: dashed; }   /* a new row's "X [ref]"
 .card > .cardhead { padding-top: 32px; }
 /* when the accept-all buttons wrap under the title (narrow panes, the artifact): clear space above them and before the chip line */
 .card .headrow { row-gap: 18px; margin-bottom: 14px; }
-/* the queue tabs above the vessel list: suggestions | new */
-.qtabs { margin: 0; padding: 6px 10px 0; flex: 0 0 auto; }
+/* the queue tabs above the vessel list: suggestions | new | duplicates, each as wide as its title, spread with equal gaps across the list's width */
+.qtabs { margin: 0; padding: 6px 10px 0; flex: 0 0 auto; justify-content: space-between; }
 .qtabs button { font-size: 14px; }
 .qtabs button .n { color: var(--muted); font-weight: 400; }
 
