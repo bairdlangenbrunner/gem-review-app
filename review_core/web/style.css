@@ -707,7 +707,6 @@ button.copybtn:hover, button.copybtn:focus-visible { opacity: 1; color: var(--ac
 /* header buttons kept wired but not shown for now (export-btn, progress-btn) */
 .parked { display: none !important; }
 /* a file on the researcher's own computer named in a note: nobody else can open it */
-.mwth { color: #d00000; font-weight: 700; cursor: help; }
 .localpath { color: var(--muted, #888); background: var(--chip, rgba(128,128,128,.12)); border-radius: 3px; padding: 0 3px; text-decoration: underline dotted; cursor: help; }
 
 /* every clickable control looks like a button (Baird 2026-12-11): the header's ghost buttons and links, the filter bar's more filters, active filters and reset,

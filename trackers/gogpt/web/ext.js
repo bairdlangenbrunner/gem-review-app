@@ -1829,6 +1829,7 @@
       // source tags beside every value (Dan O'Beirne 2026-12-18): one numbering per GEM plant across its edit, addition, watch and
       // to check cards; the names a reviewer knows for the publishers GOGPT cites most, keyed by host (or host suffix)
       sourceTags: true,
+      thermalUnits: true,      // notes: MWth and its kin in bold red (review_core linkText)
       sourceGroup: function (p) { return plantId(p) || p.pid; },
       publisherNames: {
         "pleanala.ie": "abp", "epa.ie": "epa", "eirgrid.ie": "eirgrid", "eirgridgroup.com": "eirgrid", "sem-o.com": "semo", "cru.ie": "cru",

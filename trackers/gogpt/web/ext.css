@@ -138,3 +138,5 @@ table.pair.units tr.due td { font-weight: 600; background: color-mix(in srgb, va
 .rowdata details.clip .full { white-space: pre-wrap; }
 .card .cnote .bff { font-size: 13px; }
 .line .bffnew { font-size: 13px; margin: 4px 0; }
+/* thermal units in notes (T.thermalUnits): heat input, never electrical capacity */
+.mwth { color: #d00000; font-weight: 700; cursor: help; }

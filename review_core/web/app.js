@@ -117,11 +117,13 @@
   function localText(t) {
     return t.replace(LOCAL_PATH_RE, function (f) { return '<span class="localpath" title="' + LOCAL_TIP + '">' + f + "</span>"; });
   }
-  // a thermal unit (MWth, MW th, MWt, MW thermal, megawatts thermal) in bold red with a tip, so a heat input figure is never
-  // read as electrical capacity (Dan O'Beirne 2026-12-23: UK data center permits give thermal input only)
+  // T.thermalUnits (GOGPT only): a thermal unit (MWth, MW th, MWt, MW thermal, megawatts thermal) in bold red with a tip, so a
+  // heat input figure is never read as electrical capacity (Dan O'Beirne 2026-12-23: UK data center permits give thermal input only).
+  // Other trackers leave it off and their notes read as before.
   var THERMAL_RE = /\b(?:MW\s?th|MWt|MW\s+thermal|megawatts?\s+thermal)\b/gi;
   var THERMAL_TIP = "thermal input: the fuel burned, not electrical output. Never enter it as the capacity";
   function markText(t) {
+    if (!T.thermalUnits) return localText(t);
     return localText(t).replace(THERMAL_RE, function (u) { return '<span class="mwth" title="' + THERMAL_TIP + '">' + u + "</span>"; });
   }
   function linkText(s) {
