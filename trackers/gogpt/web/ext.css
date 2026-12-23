@@ -140,3 +140,27 @@ table.pair.units tr.due td { font-weight: 600; background: color-mix(in srgb, va
 .line .bffnew { font-size: 13px; margin: 4px 0; }
 /* thermal units in notes (T.thermalUnits): heat input, never electrical capacity */
 .mwth { color: #d00000; font-weight: 700; cursor: help; }
+/* source tags (T.sourceTags): a source column beside the values, one short tag per link ("epa-1"), filled when the link is new
+   to the database, outlined when the cell already holds it, dashed when the database holds it under another field */
+table.pair.withsrc th:nth-child(4) { width: 15em; }
+table.pair.withsrc th:nth-child(5) { width: 5.5em; }
+table.rowdata.withsrc td:nth-child(3) { width: 15em; }
+td.s { font-size: 13px; }
+.stagw { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; margin: 0 8px 3px 0; }
+a.stag { display: inline-block; font: 600 12.5px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; text-decoration: none; border-radius: 4px;
+  padding: 0 6px; border: 1.5px solid var(--accent); white-space: nowrap; }
+a.stag-new { background: var(--accent); color: var(--panel); }
+a.stag-db { background: transparent; color: var(--accent); }
+a.stag-elsewhere { background: transparent; color: var(--accent); border-style: dashed; }
+a.stag:hover { text-decoration: underline; }
+.stag-saved { font-weight: 400; font-size: 11px; margin-left: 4px; opacity: 0.85; }
+.stag-where { color: var(--muted); font-size: 12px; }
+.stag-where.new { color: var(--accent); }
+.stagw .copybtn { min-height: 0; padding: 0 4px; }
+details.srclegend { margin: 8px 0 4px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); font-size: 13.5px; }
+details.srclegend > summary { cursor: pointer; color: var(--muted); }
+details.srcdb > summary { cursor: pointer; color: var(--muted); font-size: 13px; margin-top: 4px; }
+table.srctab { border-collapse: collapse; width: 100%; table-layout: fixed; margin: 4px 0; }
+table.srctab td { padding: 2px 6px; vertical-align: top; overflow-wrap: anywhere; border-top: 1px solid var(--line); }
+table.srctab td:first-child { width: 9em; }
+table.srctab td:last-child { width: 14em; }
