@@ -767,6 +767,16 @@ test("a note that names a file on the researcher's computer grays the file name 
   assert.doesNotMatch(A.linkText("https://example.com/data/queue.xlsx"), /localpath/);
 });
 
+test("a thermal input figure in a note is marked in red so it is not read as electrical capacity", function () {
+  var A = page({cards: [], lines: [], items: []}).app.api;
+  var h = A.linkText("Electrical capacity unknown. 89 generators, 495.5 MWth in all; the 2021 permit says 280 MW thermal. See https://example.gov/MWth.pdf");
+  assert.match(h, /495\.5 <span class="mwth" title="[^"]+">MWth<\/span>/);
+  assert.match(h, /280 <span class="mwth"[^>]*>MW thermal<\/span>/);
+  assert.match(h, /<a href="https:\/\/example\.gov\/MWth\.pdf"/);
+  assert.doesNotMatch(h, /<a[^>]*>[^<]*mwth/);
+  assert.doesNotMatch(A.linkText("a 190 MW fleet, 2 MWe each"), /mwth/);
+});
+
 // a plant-level location line: the point moved from an approximate to an exact one read off a georeferenced map
 function locLine(image) {
   return line("L1", "L1:plant:location", {kind: "plant", column: "Latitude", proposed: "43.15486, -83.62508",

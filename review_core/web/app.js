@@ -117,14 +117,21 @@
   function localText(t) {
     return t.replace(LOCAL_PATH_RE, function (f) { return '<span class="localpath" title="' + LOCAL_TIP + '">' + f + "</span>"; });
   }
+  // a thermal unit (MWth, MW th, MWt, MW thermal, megawatts thermal) in bold red with a tip, so a heat input figure is never
+  // read as electrical capacity (Dan O'Beirne 2026-12-23: UK data center permits give thermal input only)
+  var THERMAL_RE = /\b(?:MW\s?th|MWt|MW\s+thermal|megawatts?\s+thermal)\b/gi;
+  var THERMAL_TIP = "thermal input: the fuel burned, not electrical output. Never enter it as the capacity";
+  function markText(t) {
+    return localText(t).replace(THERMAL_RE, function (u) { return '<span class="mwth" title="' + THERMAL_TIP + '">' + u + "</span>"; });
+  }
   function linkText(s) {
     var t = esc(s), out = "", last = 0, m;
     URL_RE.lastIndex = 0;
     while ((m = URL_RE.exec(t))) {
-      out += localText(t.slice(last, m.index)) + '<a href="' + m[0] + '" target="_blank" rel="noopener">' + m[0] + "</a>";
+      out += markText(t.slice(last, m.index)) + '<a href="' + m[0] + '" target="_blank" rel="noopener">' + m[0] + "</a>";
       last = m.index + m[0].length;
     }
-    return out + localText(t.slice(last));
+    return out + markText(t.slice(last));
   }
   function isItemKind(k) { return ITEM_KINDS.indexOf(k) >= 0; }
   function blankv(v) { return v == null || String(v).trim() === ""; }
