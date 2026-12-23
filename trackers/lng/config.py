@@ -5,7 +5,7 @@ A card is a vessel: one backend row (pid = the row's UUID), or one discovery clu
 
 A suggest is stricter than the core's: it needs a value AND a note, and carries suggest_kind (value: a different value; cosmetic: the same fact styled differently) and suggested_refs (the URLs that support it; push.py gates them before it writes). A new_row, ref or ref-only line takes no suggest.
 
-Item kinds: a conflict (a conflicts.csv row: research against a non-blank backend value) is accepted, held or rejected, and the call goes into conflicts.csv `decision`; a conflict the backend already settles is marked resolved (conflicts.csv is left as it is). A discovery flag, a manual-review entry, a proposed-bucket row action and a possible duplicate are resolved or sent back for more research. An undo puts an item back to open.
+Item kinds: a conflict (a conflicts.csv row: research against a non-blank backend value) is accepted, held or rejected, and the call goes into conflicts.csv `decision`; a conflict the backend already settles is marked resolved (conflicts.csv is left as it is). A discovery flag, a manual-review entry, a proposed-bucket row action and a possible duplicate are resolved or sent back for more research. A duplicate call (dedupe: a staged group's "delete this row" or "keep these rows apart", from a batch's duplicates.json) is a decision like a line's: accept, hold or reject. The page writes nothing for it; an accepted delete is carried out by the tracker repo's delete run on a maintainer's direction, and the sync marks it settled once the row is gone. Possible duplicates and duplicate calls sit on duplicates cards (dup: true, pid "dup:<group>"), one per group, on the page's duplicates tab. An undo puts an item back to open.
 
 Machine reviewers: "backend sync" (the sync button found the line already in the sheet) and "§5 regrade" (scripts/regrade_confidence.py). Their records never count as a person's call.
 
@@ -21,7 +21,8 @@ from review_core.store import Invalid
 
 LINE_KINDS = ("fill", "change", "delete", "ref", "new_row")
 VALUE_KINDS = ("fill", "change", "delete")          # the kinds that move a cell value; a suggest is allowed on these
-ITEM_KINDS = ("conflict", "flag", "manual", "proposed_bucket", "duplicate")
+ITEM_KINDS = ("conflict", "flag", "manual", "proposed_bucket", "duplicate", "dedupe")
+DEDUPE_CALLS = ("accept", "hold", "reject")   # a staged duplicate call: delete a row, or keep rows apart
 CONFLICT_CALLS = ("accept", "hold", "reject")       # the conflict calls written into conflicts.csv
 OTHER_CALLS = ("resolved", "needs_research")
 SUGGEST_KINDS = ("value", "cosmetic")
@@ -152,7 +153,7 @@ CONFIG = TrackerConfig(
     cards_key="vessels",
     line_kinds=LINE_KINDS,
     item_kinds=ITEM_KINDS,
-    item_calls={"conflict": CONFLICT_CALLS + ("resolved",)},
+    item_calls={"conflict": CONFLICT_CALLS + ("resolved",), "dedupe": DEDUPE_CALLS},
     other_calls=OTHER_CALLS,
     machine_reviewers=set(MACHINE_REVIEWERS),
     references=False,

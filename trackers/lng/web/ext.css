@@ -13,7 +13,19 @@ table.rowdata tr.ref td { border-top-style: dashed; }   /* a new row's "X [ref]"
 .card > .cardhead { padding-top: 32px; }
 /* when the accept-all buttons wrap under the title (narrow panes, the artifact): clear space above them and before the chip line */
 .card .headrow { row-gap: 18px; margin-bottom: 14px; }
-/* the queue tabs above the vessel list: suggestions | new */
-.qtabs { margin: 0; padding: 6px 10px 0; flex: 0 0 auto; }
+/* the queue tabs above the vessel list: suggestions | new | duplicates, each as wide as its title, spread with equal gaps across the list's width */
+.qtabs { margin: 0; padding: 6px 10px 0; flex: 0 0 auto; justify-content: space-between; }
 .qtabs button { font-size: 14px; }
 .qtabs button .n { color: var(--muted); font-weight: 400; }
+
+/* a duplicate call's rows side by side: the row the call deletes is tinted */
+table.dupcmp { table-layout: auto; font-size: 15px; }
+table.dupcmp th { text-align: left; font-weight: 600; }
+table.dupcmp td:first-child { width: auto; color: inherit; white-space: nowrap; }
+table.dupcmp tr.drop td { background: color-mix(in srgb, var(--warn, #b8860b) 10%, transparent); }
+/* a duplicates card: the rows as a card of their own, then one line per decision; everything else behind dropdowns, in the card's own type sizes */
+details.dupnotes ul { margin: 4px 0 0 1.2em; padding: 0; }
+.dupintro table.dupcmp { margin-top: 10px; }
+.dupsame { color: var(--muted); font-size: 14px; margin: 4px 0 6px; }
+.dupfolds { display: flex; flex-wrap: wrap; gap: 2px 18px; margin-top: 4px; }
+.dupfolds details[open] { flex-basis: 100%; }

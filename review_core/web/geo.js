@@ -114,6 +114,48 @@
     return v || "#2458c6";
   }
 
+  // ---- "open on a map": the route on geojson.io, which draws it on Mapbox's light, dark and satellite maps ----
+  // The artifact page cannot load map tiles, so a card links out instead (a plain link: the page may not open windows).
+  // The route travels in the link itself, gzipped (geojson.io's ?data=gz:<base64url>); until that is ready, or where the
+  // browser cannot gzip, the link carries the plain GeoJSON as a data URL, which geojson.io also reads.
+  var GEOJSON_IO = "https://geojson.io/";
+  function openFeatures(geo, show, label) {
+    var out = [];
+    function add(fc, props) {
+      var ls = lines(fc);       // one feature per route, so geojson.io lists it once
+      if (ls.length) out.push({type: "Feature", properties: props, geometry: ls.length === 1 ? {type: "LineString", coordinates: ls[0]} : {type: "MultiLineString", coordinates: ls}});
+    }
+    if (show !== "candidate" && geo.current) add(geo.current, {name: "now", stroke: "#7a7a74", "stroke-width": 3});
+    if (show !== "current") add(geo.candidate, {name: label || "proposed", stroke: "#2458c6", "stroke-width": 3});
+    return out.length ? {type: "FeatureCollection", features: out} : null;
+  }
+  function plainOpenUrl(fc) { return GEOJSON_IO + "?data=" + encodeURIComponent("data:application/json," + encodeURIComponent(JSON.stringify(fc))); }
+  function gzipOpenUrl(fc) {
+    if (typeof CompressionStream !== "function" || typeof Response !== "function" || typeof btoa !== "function") return Promise.resolve(null);
+    var stream = new Blob([JSON.stringify(fc)]).stream().pipeThrough(new CompressionStream("gzip"));
+    return new Response(stream).arrayBuffer().then(function (buf) {
+      var b = new Uint8Array(buf), s = "";
+      for (var i = 0; i < b.length; i += 8192) s += String.fromCharCode.apply(null, b.subarray(i, i + 8192));
+      return GEOJSON_IO + "?data=gz:" + btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    });
+  }
+  function openLink(id, geo, opts) {
+    var fc = openFeatures(geo || {}, (opts && opts.show) || "both", opts && opts.label);
+    if (!fc) return "";
+    try {
+      gzipOpenUrl(fc).then(function (u) {
+        if (!u) return;
+        var a = document.querySelector('a[data-rmap-open="' + String(id).replace(/["\\]/g, "\\$&") + '"]');
+        if (a) a.setAttribute("href", u);
+        OPEN_URLS[id] = {geo: geo, url: u};
+      }).catch(function () { /* the plain link stays */ });
+    } catch (e) { /* the plain link stays */ }
+    var known = OPEN_URLS[id], href = known && known.geo === geo ? known.url : plainOpenUrl(fc);
+    return '<a class="rmap-open" data-rmap-open="' + esc(id) + '" href="' + esc(href) + '" target="_blank" rel="noopener noreferrer" ' +
+      'title="Open this route on geojson.io, with street, light, dark and satellite maps">open on a map ↗</a>';
+  }
+  var OPEN_URLS = {};
+
   // ---- slots ----
   function mapSlot(id, geo, opts) {
     var r = REG[id];
@@ -124,8 +166,9 @@
       return '<button type="button" class="ghost" data-basemap="' + k + '" aria-pressed="' + (k === cur ? "true" : "false") + '">' + esc(BASEMAPS[k].label) + "</button>";
     }).join("");
     var lab = r.opts.label ? '<span class="rmap-label">' + esc(r.opts.label) + "</span>" : "";
+    var open = openLink(id, geo, r.opts);
     watch();
-    return '<div class="rmap-wrap"><div class="rmap-bar">' + lab + '<span class="rmap-base">' + btns + "</span></div>" +
+    return '<div class="rmap-wrap"><div class="rmap-bar">' + lab + open + '<span class="rmap-base">' + btns + "</span></div>" +
       '<div class="rmap" data-rmap="' + esc(id) + '"><div class="rmap-msg">map loads when it scrolls into view</div></div></div>';
   }
   function watch() {

@@ -477,7 +477,9 @@
   }
   // a card is done when it has decidable lines, none is left to decide, and no item to call is still open (uncounted lines and information-only items do not count);
   // "hide done" drops it from the left pane (the open card stays so it does not vanish under the reviewer). An open question keeps the card listed (Baird 2026-12-14)
+  // T.cardDone(p): the tracker's own answer for a card it shapes differently (LNG's duplicates cards hold only items); null leaves the core's rule
   function cardDone(p) {
+    if (T.cardDone) { var d = T.cardDone(p); if (d != null) return d; }
     return p.lines.length > 0 && !p.lines.some(isOpen) && !(p.items || []).some(function (it) { return !INFO_KINDS[it.kind] && isOpenItem(it); });
   }
   // "hide with items" drops every card that carries items to call (information-only items do not count)
@@ -986,6 +988,14 @@
     }).join("");
     var hint = CALL_HINT[it.kind] || CALL_HINT.other || "";
     var refs = T.references != null ? T.references : TB.references;
+    // T.itemButtons(it): [[call, label, tip], ...] draws the calls as buttons, like a line's accept / hold / reject, instead of the select
+    var btns = T.itemButtons ? T.itemButtons(it) : null;
+    if (btns) return '<div class="icall ibtns">' + btns.map(function (b) {
+        return '<button type="button" class="b-' + b[0] + '" data-icallbtn="' + b[0] + '" data-ii="' + it._i + '"' +
+          (dis ? tipAttrs(NOT_YET) + ' aria-disabled="true"' : (b[2] ? tipAttrs(b[2]) : "")) + ' aria-pressed="' + (it.reviewed && it.call === b[0]) + '">' + esc(b[1] || b[0]) + "</button>";
+      }).join("") +
+      '<input type="text" data-inote="' + it._i + '" placeholder="note (optional)" value="' + esc(it.call_note || "") + '"' + (dis ? " disabled" : "") + ">" +
+      '<span class="dstat" id="istat-' + it._i + '" role="status">' + esc(itemStat(it)) + "</span></div>";
     return '<div class="icall"><label' + (dis ? tipAttrs(NOT_YET) : (hint ? tipAttrs(hint) : "")) + '>call <select data-icall="' + it._i + '"' + (dis ? " disabled" : "") + ">" + opts + "</select></label>" +
       '<input type="text" data-inote="' + it._i + '" placeholder="note' + (T.itemNoteHint ? T.itemNoteHint(it) : "") + '" value="' + esc(it.call_note || "") + '"' + (dis ? " disabled" : "") + ">" +
       (refs ? '<input type="url" data-iref="' + it._i + '" placeholder="source link, if you have one" value="' + esc(it.call_reference || "") + '"' + (dis ? " disabled" : "") + ">" : "") +
@@ -1019,7 +1029,7 @@
       if (!by[g]) return;
       // every group starts collapsed on a freshly opened card unless it is the only one; a group the
       // reviewer opens stays open across re-renders of the SAME card (igOpen resets in selectPipe)
-      var open = g in S.igOpen ? S.igOpen[g] : T.openLoneGroup !== false && order.filter(function (x) { return by[x]; }).length === 1;
+      var open = g in S.igOpen ? S.igOpen[g] : (G.open && G.open(g)) || T.openLoneGroup !== false && order.filter(function (x) { return by[x]; }).length === 1;
       var nOpen = by[g].filter(isOpenItem).length;
       var cnt = T.groupCount ? T.groupCount(by[g], nOpen) : "(" + (nOpen ? nOpen + " open of " + by[g].length : by[g].length + ", all called") + ")";
       h += '<details class="igroup" data-g="' + esc(g) + '"' + (open ? " open" : "") + "><summary>" + esc(G.label(g)) +
@@ -1070,12 +1080,14 @@
     var bulk = T.bulkButtons ? T.bulkButtons(p) : null;      // null: the tracker leaves the core buttons
     var h = '<div class="cardhead"><div class="headrow">' + "<h2>" + (T.showPid && !T.showPid(p) ? "" : '<span class="pid"' + tipAttrs(T.pidTip || "click to copy the id") + '>' + esc(T.pidText ? T.pidText(p) : p.pid) + "</span>") +
       '<a href="#" class="only" data-tab="all"' + tipAttrs("review everything on this " + W.card + ": every " + W.line + " (filters ignored) and every item") + '>' + esc(p.name || "(no name)") + "</a>" + copyBtn(p.name) +
-      (sub ? '<span class="hseg">' + esc(sub) + "</span>" : "") + '</h2><div class="bulkbtns">' +
+      (sub ? (T.subLink ? '<a href="#" class="only hseg" data-tab="all"' + tipAttrs("review everything on this " + W.card) + '>' + esc(sub) + "</a>"   // T.subLink: the sub name is a link to the everything tab, like the name
+             : '<span class="hseg">' + esc(sub) + "</span>") : "") + '</h2><div class="bulkbtns">' +
       (bulk == null ? bulkButtons(p) : bulk) +
       '</div></div><div class="ctx">' + ctx + "</div>" + (T.cardNote && T.cardNote(p) ? '<div class="cnote">' + T.cardNote(p) + "</div>" : "");   // T.cardNote: one line of its own under the context, above the tabs
     if (flat) {
       S.shown = [];
       h += '</div><div class="flatcard">' + sourceLegend(p);   // closes the card head first, so only the head pins
+      if (T.cardIntro) h += T.cardIntro(p, hidesDone()) || "";      // T.cardIntro(p): a block of the tracker's own above the lines and items (LNG: a duplicates card's rows and reason); the flag says "hide done" applies to this card
       var flatLines = p.lines.filter(function (l) { return !hidesDone() || !doneLine(l); });
       flatLines.forEach(function (l) {
         S.shown.push(l._i);
@@ -1355,7 +1367,7 @@
     if (!t) return;
     var it = ITEMS[+t.getAttribute(sel ? "data-icall" : inp ? "data-inote" : "data-iref")];
     if (!it) return;
-    var box = t.closest(".icall"), call = box.querySelector("select").value, note = box.querySelector("input[data-inote]").value,
+    var box = t.closest(".icall"), selEl = box.querySelector("select"), call = selEl ? selEl.value : (it.call || ""), note = box.querySelector("input[data-inote]").value,
         reference = (box.querySelector("input[data-iref]") || {}).value || "";
     if (!call) { if (sel && it.call) saveItem(it, {key: it.key, undo: true}); return; }
     if (!sel && call === it.call && note === (it.call_note || "") && reference === (it.call_reference || "")) return;
@@ -1677,6 +1689,15 @@
       if (S.tab !== to) { S.tab = to; renderCard(); }
       return;
     }
+    var ib = e.target.closest("button[data-icallbtn]");      // an item's call button (T.itemButtons); a click on the pressed one takes the call back
+    if (ib) {
+      if (!Store.caps.decide) return notYet();
+      var bit = ITEMS[+ib.getAttribute("data-ii")];
+      if (!bit) return;
+      if (ib.getAttribute("aria-pressed") === "true") return saveItem(bit, {key: bit.key, undo: true});
+      var nb = ib.closest(".icall"), ni = nb && nb.querySelector("input[data-inote]");
+      return saveItem(bit, {key: bit.key, call: ib.getAttribute("data-icallbtn"), note: ni ? ni.value : "", reference: ""});
+    }
     var sb = e.target.closest("button[data-suggest]");
     var b = e.target.closest("button[data-decide]");
     var ub = e.target.closest("button[data-undo]");
@@ -1880,7 +1901,14 @@
     var c = (D && D.scope) || {};
     return "review-route:" + (T.id || T.name || TB.name || "") + ":" + (c.id || "");
   }
-  function savedRoute() { try { return localStorage.getItem(routeKey()) || ""; } catch (e) { return ""; } }
+  // T.legacyRouteKeys(data): older keys a tracker kept the route under, read when the current key has nothing, so a key change never loses a saved filter
+  function savedRoute() {
+    try {
+      var v = localStorage.getItem(routeKey()) || "";
+      (v || !T.legacyRouteKeys ? [] : T.legacyRouteKeys(D) || []).some(function (k) { v = localStorage.getItem(k) || ""; return !!v; });
+      return v;
+    } catch (e) { return ""; }
+  }
   function saveRoute(h) { try { localStorage.setItem(routeKey(), h); } catch (e) { /* storage blocked */ } }
   var RESTORED = false;
   function writeRoute(replace) {

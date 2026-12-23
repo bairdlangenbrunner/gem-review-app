@@ -31,7 +31,20 @@ function dataset() {
       {pid: "c:a:7", dir: "a", name: "Hull 5 (Jiangnan)", live_row: null, new: true, in_backend: false, cluster_id: "7", lines: [line("c:a:7", null, {kind: "new_row", id: "cluster:7", column: null, row_id: null, cluster_id: "7", refs: [{url: "https://example.org/n", verdict: "verified"}], row_data: {Status: "under construction", Name: "Hull 5 (Jiangnan)", "Name [ref]": "https://example.org/n", Price: "", "Price [ref]": "", Shipowner: "Teekay", "Shipowner [ref]": "https://example.org/o1, https://example.org/o2"}})], items: []},
       {pid: "items", dir: "a", name: "items", live_row: null, new: false, lines: [], items: [
         {key: "a::conflict:0", dir: "a", pid: "items", kind: "conflict", title: "Price differs", detail: "research says 1", urls: ["https://example.org/c"], live_rows: [12], row_ids: ["V1"], conflict_index: 0, conflict_match: ["V1", "Price"], conflict_decision: "hold", backend_resolved: "", call: null, reviewed: false, logged_call: "accept"},
-        {key: "a::manual:0", dir: "a", pid: "items", kind: "manual", title: "check the yard", detail: "d", urls: [], live_rows: [], row_ids: [], backend_resolved: "", call: null, reviewed: false}]}
+        {key: "a::manual:0", dir: "a", pid: "items", kind: "manual", title: "check the yard", detail: "d", urls: [], live_rows: [], row_ids: [], backend_resolved: "", call: null, reviewed: false}]},
+      {pid: "dup:nyk", dir: "a", name: "Hudong-Zhonghua / NYK", dup: true, live_row: null, new: false, in_backend: false, row_id: "", lines: [], items: [
+        {key: "a::dedupe:nyk:0", dir: "a", pid: "dup:nyk", kind: "dedupe", action: "delete", title: "delete row 943: a duplicate of rows 914 to 919", head: "row 943 · Hudong-Zhonghua (CNOOC, CMES, NYK 3)",
+         summary: "One of the ships in row 914, entered again.", why: "", group_why: "The program is six ships.", detail: "the program is six ships", urls: ["https://example.org/nyk"],
+         live_rows: [943], row_ids: ["R943"], drop_row: 943, keep_rows: [914], backend_resolved: "", call: null, reviewed: false,
+         compare: [{role: "drop", row: 943, name: "Hudong-Zhonghua (CNOOC, CMES, NYK 3)", imo: "", hull: ""}, {role: "keep", row: 914, name: "Greenergy River", imo: "1023633", hull: "Hull H1886A"}],
+         confidence: "Y", pairs: [{rows: [909, 943], names: ["Fat'h Al Khair", "NYK 3"], low: false}, {rows: [943, 1217], names: ["NYK 3", "NYK 4"], low: true}],
+         loses: [{column: "Contract date", value: "29-Dec-2025", kept: ["1-Jul-2025"]}]},
+        {key: "a::dedupe:nyk:1", dir: "a", pid: "dup:nyk", kind: "dedupe", action: "delete", title: "delete row 1217", head: "row 1217 · NYK 4", summary: "One of the ships in row 914, entered again.", why: "", group_why: "The program is six ships.",
+         detail: "", urls: ["https://example.org/nyk"], live_rows: [1217], row_ids: ["R1217"], drop_row: 1217, keep_rows: [914], backend_resolved: "", call: null, reviewed: false, confidence: "G", pairs: [], loses: [],
+         compare: [{role: "drop", row: 1217, name: "NYK 4", imo: "", hull: ""}, {role: "keep", row: 914, name: "Greenergy River", imo: "1023633", hull: "Hull H1886A"}]},
+        {key: "a::duplicate:0", dir: "a", pid: "dup:nyk", kind: "duplicate", title: "2 placeholder/identified pair", detail: "match_key: hudong-zhonghua|nyk|170000", urls: [], live_rows: [909, 943], row_ids: ["R909", "R943"], backend_resolved: "", call: null, reviewed: false}]},
+      {pid: "dup:misc", dir: "a", name: "Hudong-Zhonghua / MISC", dup: true, low_only: true, live_row: null, new: false, in_backend: false, row_id: "", lines: [], items: [
+        {key: "a::duplicate:1", dir: "a", pid: "dup:misc", kind: "duplicate", low: true, title: "rows 1151 and 1152: MISC 6 / MISC 7", detail: "sister ships", urls: [], live_rows: [1151, 1152], row_ids: ["R1151", "R1152"], backend_resolved: "", call: null, reviewed: false}]}
     ]
   };
 }
@@ -52,7 +65,7 @@ function page(caps) {
         return out;
       }));
     },
-    item: function () { return Promise.resolve([]); }
+    item: function (records) { saved.push(plain(records)); return Promise.resolve([]); }
   };
   var P = stub.page({globals: {StaticStore: store}, after: [[EXT, "ext.js"]]});
   P.saved = saved;
@@ -67,7 +80,7 @@ test("the extension registers and the page boots on vessels", function () {
   var P = page();
   return P.booted.then(function () {
     var A = P.app.api;
-    assert.equal(A.cards().length, 3);
+    assert.equal(A.cards().length, 5);     // two vessels, the items card, two duplicates cards
     assert.equal(A.LINES.length, 7);
     assert.ok(P.hooks() && P.hooks().lineRequest && P.hooks().lineRecord && P.hooks().overlay, "the store is extended");
   });
@@ -416,5 +429,102 @@ test("the left list has two tabs: suggestions (vessels in the backend, items) an
     P.$("qtabs")._listeners.click.forEach(function (fn) { fn({target: {closest: function () { return btn; }}}); });
     assert.match(P.$("qtabs").innerHTML, /data-qtab="suggestions" aria-selected="true"/);
     assert.match(P.$("pipes").innerHTML, /Arctic Spirit/);
+  });
+});
+
+test("with hide done on, leaving a tab whose vessels are all done and coming back shows the done note, not a finished vessel", function () {
+  var P = page();
+  return P.booted.then(function () {
+    var A = P.app.api;
+    A.S.hideDone = true;
+    var V1 = A.cards().map(function (p) { return p.pid; }).indexOf("V1");
+    A.cards()[V1].lines.forEach(function (l) { l.reviewed = true; l.decision = "accept"; });
+    A.refilter(true);
+    assert.equal(A.S.pipe, -1);
+    assert.match(P.$("card").innerHTML, /Every vessel in view is done/);
+    function click(t) {
+      var btn = {getAttribute: function () { return t; }};
+      P.$("qtabs")._listeners.click.forEach(function (fn) { fn({target: {closest: function () { return btn; }}}); });
+    }
+    click("new");
+    assert.match(P.$("pipes").innerHTML, /Hull 5 \(Jiangnan\)/);
+    click("suggestions");
+    assert.equal(A.S.pipe, -1);
+    assert.doesNotMatch(P.$("pipes").innerHTML, /Arctic Spirit/);
+    assert.doesNotMatch(P.$("card").innerHTML, /Arctic Spirit/);
+    assert.match(P.$("card").innerHTML, /Every vessel in view is done/);
+  });
+});
+
+test("a third tab lists the duplicates cards: each card gives its rows once and a decision per staged row", function () {
+  var P = page();
+  return P.booted.then(function () {
+    var A = P.app.api;
+    A.S.hideDone = false;
+    A.renderQueue();
+    var tabs = P.$("qtabs").innerHTML;
+    assert.match(tabs, /data-qtab="duplicates" aria-selected="false"[^>]*>duplicates <span class="n">1<\/span>/);
+    assert.doesNotMatch(P.$("pipes").innerHTML, /Hudong-Zhonghua \/ NYK/);
+    var btn = {getAttribute: function () { return "duplicates"; }};
+    P.$("qtabs")._listeners.click.forEach(function (fn) { fn({target: {closest: function () { return btn; }}}); });
+    assert.match(P.$("qtabs").innerHTML, /data-qtab="duplicates" aria-selected="true"/);
+    var html = P.$("pipes").innerHTML;
+    assert.match(html, /Hudong-Zhonghua \/ NYK/);
+    assert.doesNotMatch(html, /Arctic Spirit/);
+    var card = P.$("card").innerHTML;
+    assert.match(card, /<details class="igroup" data-g="dedupe" open>/);
+    assert.match(card, /<table class="rowdata dupcmp">/);
+    assert.match(card, /<tr class="drop"><td>943 /);
+    assert.match(card, /Greenergy River/);
+    assert.match(card, /possible duplicate/);
+    assert.deepEqual(plain(A.itemVocab ? A.itemVocab({kind: "dedupe"}) : ["accept", "hold", "reject"]), ["accept", "hold", "reject"]);
+  });
+});
+
+test("duplicates: sister-ship pairs are never listed; a call shows its confidence, what the delete loses and the pairs it answers; a card with every call made is done", function () {
+  var P = page();
+  return P.booted.then(function () {
+    var A = P.app.api;
+    A.S.hideDone = false;
+    var btn = {getAttribute: function () { return "duplicates"; }};
+    P.$("qtabs")._listeners.click.forEach(function (fn) { fn({target: {closest: function () { return btn; }}}); });
+    assert.match(P.$("qtabs").innerHTML, /duplicates <span class="n">1<\/span>/);       // the sister-ships card is not listed
+    assert.doesNotMatch(P.$("pipes").innerHTML, /MISC/);
+    var card = P.$("card").innerHTML;
+    // the reason, the sources and the rows are on the card once, above the decisions
+    assert.equal(card.split("The program is six ships.").length, 2);
+    assert.equal(card.split("Greenergy River").length, 2);
+    assert.match(card, /<div class="item dupintro"><div class="row1">.*<b>2 of these 3 rows are ships entered twice<\/b><\/div><table/);
+    // the reason and sources sit behind a dropdown under the table; blank cells are empty, not labeled
+    assert.match(card, /<summary>why and 1 source<\/summary><div class="dtxt">The program is six ships\./);
+    assert.doesNotMatch(card, /\(blank\)|high confidence|no fact the kept rows lack/);
+    // a decision is one line: what happens to which row, and the row it is the same ship as
+    assert.match(card, /<b>row 943 · Hudong-Zhonghua \(CNOOC, CMES, NYK 3\)<\/b>/);
+    assert.match(card, /<span class="where">same ship as row 914<\/span>/);
+    assert.match(card, /judgment call/);
+    // what a delete loses is a chip on the row that loses something, with the table behind a dropdown
+    assert.equal(card.split(">loses 1 value<").length, 2);
+    assert.match(card, /<summary>1 value only this row has<\/summary>/);
+    assert.match(card, /29-Dec-2025<\/td><td>1-Jul-2025/);
+    // the rows the check matched it with, behind their own dropdown
+    assert.match(card, /<summary>2 rows the check matched it with<\/summary>/);
+    assert.match(card, /<li>row 909 Fat(&#39;|')h Al Khair<\/li>/);
+    assert.match(card, /<li>row 1217 NYK 4<\/li>/);
+    // accept / hold / reject buttons, not a call list; a click saves the call
+    assert.match(card, /data-icallbtn="accept" data-ii="\d+"[^>]*aria-pressed="false">accept<\/button>/);
+    var first = A.cards().filter(function (p) { return p.pid === "dup:nyk"; })[0].items[0];
+    var btn2 = {getAttribute: function (k) { return k === "data-icallbtn" ? "accept" : k === "data-ii" ? String(first._i) : "false"; }, closest: function () { return null; }};
+    P.$("card")._listeners.click.forEach(function (fn) { fn({target: {closest: function (q) { return /data-icallbtn/.test(q) ? btn2 : null; }}}); });
+    assert.deepEqual(P.saved[P.saved.length - 1], [{key: "a::dedupe:nyk:0", call: "accept", note: "", reference: ""}]);
+    // a duplicates card is done when every item in view has a person's call
+    var nyk = A.cards().filter(function (p) { return p.pid === "dup:nyk"; })[0];
+    assert.equal(A.cardDone(nyk), false);
+    nyk.items.forEach(function (it) { it.call = "accept"; it.reviewed = true; });
+    assert.equal(A.cardDone(nyk), true);
+    // the rows card grays out once every decision under it has a call, and "hide done" hides it
+    A.S.hideDone = false; A.S.stay = {}; A.renderCard();
+    assert.match(P.$("card").innerHTML, /<div class="item dupintro done">/);
+    A.S.hideDone = true; A.S.pin = -1; A.renderCard();
+    assert.doesNotMatch(P.$("card").innerHTML, /dupintro/);
   });
 });
