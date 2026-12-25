@@ -528,3 +528,12 @@ test("duplicates: sister-ship pairs are never listed; a call shows its confidenc
     assert.doesNotMatch(P.$("card").innerHTML, /dupintro/);
   });
 });
+
+test("the red thermal unit is GOGPT's alone: an LNG note keeps MWth as plain text", function () {
+  var P = page();
+  return P.booted.then(function () {
+    var h = P.app.api.linkText("The terminal's power plant burns 120 MWth of boil-off gas.");
+    assert.doesNotMatch(h, /mwth/);
+    assert.match(h, /120 MWth of boil-off/);
+  });
+});

@@ -123,3 +123,44 @@ table.pair.units tr.due td { font-weight: 600; background: color-mix(in srgb, va
 /* the link in a card head to the status questions on the items tab: a filled button so the researcher sees it (2026-12-11) */
 .card .cnote a.qbtn { display: inline-block; padding: 3px 10px; border-radius: 6px; background: var(--t-cont); color: var(--t-cont-ink); text-decoration: none; border: 1px solid var(--t-cont-ink); }
 .card .cnote a.qbtn:hover { filter: brightness(0.95); }
+
+/* a Latest Activity edit that bites: the sentence saying how it moves the unit's status, under the value table (Dan O'Beirne 2026-12-21) */
+.line .bite { margin: 2px 0 6px; padding: 4px 10px; border-left: 3px solid var(--t-cont-ink); background: var(--t-cont); color: var(--t-cont-ink); font-size: 14px; border-radius: 0 6px 6px 0; }
+/* new rows: a key field the research did not find, and a long Status Detail folded to its first lines (Dan O'Beirne 2026-12-21) */
+.rowdata .notfound { color: #e06c6c; font-style: italic; }
+.rowdata details.clip summary { cursor: pointer; list-style: none; }
+.rowdata details.clip summary::-webkit-details-marker { display: none; }
+.rowdata details.clip summary .more { color: var(--muted); font-size: 12px; text-decoration: underline; }
+.rowdata details.clip[open] summary .pre { display: none; }
+.rowdata details.clip[open] summary .more::before { content: "show less "; }
+.rowdata details.clip[open] summary .more { font-size: 0; }
+.rowdata details.clip[open] summary .more::before { font-size: 12px; }
+.rowdata details.clip .full { white-space: pre-wrap; }
+.card .cnote .bff { font-size: 13px; }
+.line .bffnew { font-size: 13px; margin: 4px 0; }
+/* thermal units in notes (T.thermalUnits): heat input, never electrical capacity */
+.mwth { color: #d00000; font-weight: 700; cursor: help; }
+/* source tags (T.sourceTags): a source column beside the values, one short tag per link ("epa-1"), filled when the link is new
+   to the database, outlined when the cell already holds it, dashed when the database holds it under another field */
+table.pair.withsrc th:nth-child(4) { width: 15em; }
+table.pair.withsrc th:nth-child(5) { width: 5.5em; }
+table.rowdata.withsrc td:nth-child(3) { width: 15em; }
+td.s { font-size: 13px; }
+.stagw { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; margin: 0 8px 3px 0; }
+a.stag { display: inline-block; font: 600 12.5px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; text-decoration: none; border-radius: 4px;
+  padding: 0 6px; border: 1.5px solid var(--accent); white-space: nowrap; }
+a.stag-new { background: var(--accent); color: var(--panel); }
+a.stag-db { background: transparent; color: var(--accent); }
+a.stag-elsewhere { background: transparent; color: var(--accent); border-style: dashed; }
+a.stag:hover { text-decoration: underline; }
+.stag-saved { font-weight: 400; font-size: 11px; margin-left: 4px; opacity: 0.85; }
+.stag-where { color: var(--muted); font-size: 12px; }
+.stag-where.new { color: var(--accent); }
+.stagw .copybtn { min-height: 0; padding: 0 4px; }
+details.srclegend { margin: 8px 0 4px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); font-size: 13.5px; }
+details.srclegend > summary { cursor: pointer; color: var(--muted); }
+details.srcdb > summary { cursor: pointer; color: var(--muted); font-size: 13px; margin-top: 4px; }
+table.srctab { border-collapse: collapse; width: 100%; table-layout: fixed; margin: 4px 0; }
+table.srctab td { padding: 2px 6px; vertical-align: top; overflow-wrap: anywhere; border-top: 1px solid var(--line); }
+table.srctab td:first-child { width: 9em; }
+table.srctab td:last-child { width: 14em; }
