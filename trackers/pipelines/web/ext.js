@@ -142,11 +142,37 @@
     // a dataset built before line severity existed parks every line on the major tab; a sticky banner says to rebuild it
     var STALE = "this dataset was built before line severity existed, so every line sits on the major tab. " +
                 "Rebuild it: restart the server without --no-build, or republish the dataset for the Google page.";
-    // the fuel filter follows the sheet tab a card comes from. Its values stay "gas" and "oil" (saved routes and links keep working),
-    // but the Oil/NGL tab is shown as "liquid": crude, NGL, refined products and the other liquids it holds (Baird 2026-12-18)
-    var FUELS = ["gas", "oil"];
-    var FUEL_LABEL = {gas: "gas", oil: "liquid"};
-    var FUEL_TIP = {gas: "pipelines on the Gas tab", oil: "pipelines on the Oil/NGL tab: crude oil, NGL, refined products and other liquids"};
+    // the fuel filter: gas is the Gas tab, and the Oil/NGL tab ("liquid") is split by the row's Fuel into the groups below (Baird 2026-12-24).
+    // A pipeline that carries two groups is listed under both. "other" takes whatever fits no group, blank fuels included, so no card drops out.
+    // "oil" is the old value for every liquid: saved routes and links that carry it still work (routeArray).
+    var LIQUIDS = ["crude", "products", "ngl", "chem", "other"];
+    var FUELS = ["gas"].concat(LIQUIDS);
+    var FUEL_LABEL = {gas: "gas", oil: "liquid", crude: "crude oil", products: "refined products", ngl: "NGL and LPG", chem: "petrochemicals", other: "other liquids"};
+    var FUEL_TIP = {gas: "pipelines on the Gas tab", oil: "every pipeline on the Oil/NGL tab",
+                    crude: "crude oil and condensate", products: "gasoline, diesel, jet fuel, naphtha and other refined products",
+                    ngl: "natural gas liquids, including propane, butane and ethane",
+                    chem: "ethylene, propylene and other petrochemicals",
+                    other: "CO2, any other liquid, and entries whose fuel is not recorded or clear from the name"};
+    function liquidGroups(fuel) {
+      var out = {};
+      String(fuel || "").toLowerCase().split(/[,;\/]|\band\b/).forEach(function (t) {
+        t = t.trim();
+        if (!t) return;
+        out[/petrochem|ethylene|propylene|olefin/.test(t) ? "chem"
+          : /\bngls?\b|\blpg\b|natural gas liquid|natural gasoline|propane|butane|\bethane|y-grade/.test(t) ? "ngl"
+          : /product|naphtha|gasoline|diesel|\bjet\b|kerosene|fuel oil|refined/.test(t) ? "products"
+          : /\boil\b|crude|condensate/.test(t) ? "crude" : "other"] = 1;
+      });
+      var g = LIQUIDS.filter(function (k) { return out[k]; });
+      return g.length ? g : ["other"];
+    }
+    function fuelsOf(p) {
+      if (p._commodity === "both") return FUELS;
+      if (p._commodity !== "oil") return ["gas"];
+      if (p.fuel) return liquidGroups(p.fuel);
+      var g = liquidGroups(p.name).filter(function (k) { return k !== "other"; });   // no fuel recorded (a lead): its name often says
+      return g.length ? g : ["other"];
+    }
     var NO_COUNTRY = "(none)";   // FS.country and FS.fuel sentinel: every box unticked, so nothing matches (empty = no filter)
     var CQ = "";                 // the country menu's search text
     // the queue tabs, as on the GOGPT page (Baird 2026-12-18): "suggestions" (pipelines in the sheet, owner spellings, scope items) or
@@ -296,13 +322,30 @@
       }).join("") + "</div></details>";   // no "all decided, hidden" note beside it (Baird 2026-12-21)
       filterCountryMenu();
     }
-    // fuel: the same checkbox dropdown (none ticked = no filter in the data model, all ticked = same thing)
+    // fuel: the same checkbox dropdown (none ticked = no filter in the data model, all ticked = same thing), with live counts. "liquid" ticks or clears all of its groups
     function renderFuel() {
       var box = $("f-fuel"), was = box.querySelector("details"), open = was && was.open, fs = FS(), n = fs.fuel.length;
+      var q = fs.q.trim().toLowerCase(), c = {}, liquid = 0;
+      FUELS.forEach(function (k) { c[k] = 0; });
+      A.cards().forEach(function (p) {
+        var m = 0;
+        p.lines.forEach(function (l) { if (A.match(l, p, fs, "fuel", q)) m++; });
+        p.items.forEach(function (it) { if (A.match(it, p, fs, "fuel", q)) m++; });
+        p._fuels.forEach(function (k) { c[k] += m; });
+        if (p._fuels.some(function (k) { return LIQUIDS.indexOf(k) >= 0; })) liquid += m;   // once, however many groups it is in
+      });
+      function on(k) { return !n || fs.fuel.indexOf(k) >= 0; }
+      function row(k, attrs, count) {
+        return '<label class="check' + (LIQUIDS.indexOf(k) >= 0 ? " fsub" : "") + '"' + tipAttrs(FUEL_TIP[k]) + '><input type="checkbox" ' + attrs + "> " + FUEL_LABEL[k] + " (" + count + ")</label>";
+      }
+      var some = LIQUIDS.filter(on).length;
       box.innerHTML = '<details class="cdrop fdrop"' + (open ? " open" : "") + '><summary>fuel</summary><div class="cmenu">' +
         FUELS.map(function (k) {
-          return '<label class="check"' + tipAttrs(FUEL_TIP[k]) + '><input type="checkbox" value="' + k + '"' + (!n || fs.fuel.indexOf(k) >= 0 ? " checked" : "") + "> " + FUEL_LABEL[k] + "</label>";
+          return (k === LIQUIDS[0] ? row("oil", 'class="fall"' + (some === LIQUIDS.length ? " checked" : ""), liquid) : "") +
+            row(k, 'value="' + k + '"' + (on(k) ? " checked" : ""), c[k]);
         }).join("") + "</div></details>";
+      var all = box.querySelector(".fall");
+      if (all) all.indeterminate = some > 0 && some < LIQUIDS.length;
     }
     // header: the ticked fuels as boxes, then the ticked countries, alphabetical. A country the filter leaves out is not shown at all, and the boxes do nothing on a click: the country dropdown is the one place to tick and untick, as in the GOGPT reviewer (Baird 2026-12-14)
     function renderScope() {
@@ -311,7 +354,10 @@
       var on = function (sel, k) { return !sel.length || sel.indexOf(k) >= 0; };
       list = list.filter(function (k) { return on(fs.country, k); });
       list.sort(function (a, b) { return cname(a).localeCompare(cname(b)); });
-      $("scope").innerHTML = FUELS.filter(function (k) { return on(fs.fuel, k); }).map(function (k) {
+      var fuels = FUELS.filter(function (k) { return on(fs.fuel, k); });
+      // every liquid group ticked reads as one "liquid" box
+      if (LIQUIDS.every(function (k) { return fuels.indexOf(k) >= 0; })) fuels = fuels.filter(function (k) { return LIQUIDS.indexOf(k) < 0; }).concat("oil");
+      $("scope").innerHTML = fuels.map(function (k) {
         return '<span class="cbox fbox" data-tip="fuel filter: ' + esc(FUEL_TIP[k]) + '">' + FUEL_LABEL[k] + "</span>";
       }).join("") + list.map(function (k) {
         return '<span class="cbox" data-tip="country filter: ' + esc(cname(k)) + ' pipelines (' + A.cards().filter(function (p) { return p._countries.indexOf(k) >= 0; }).length + ' in this batch)">' + esc(cname(k)) + "</span>";
@@ -925,6 +971,7 @@
         p._rows = segs.map(function (s) { return s.sheet_row; });
         p._countries = p.scope_countries || [];
         p._commodity = p.commodity || (D().scope || {}).commodity;
+        p._fuels = fuelsOf(p);
       },
       match: function (o, p, fs, skip) {
         var item = !!o._item;
@@ -942,7 +989,7 @@
         }
         var cty = fs.country || [], fuel = fs.fuel || [];
         if (skip !== "country" && cty.length && !p._countries.some(function (c) { return cty.indexOf(c) >= 0; })) return false;
-        if (fuel.length && p._commodity !== "both" && fuel.indexOf(p._commodity) < 0) return false;
+        if (skip !== "fuel" && fuel.length && !p._fuels.some(function (k) { return fuel.indexOf(k) >= 0; })) return false;
         return true;
       },
       facetVal: function (o, facet) { return facet === "severity" ? sevOf(o) : o[facet]; },
@@ -979,9 +1026,10 @@
         };
         $("f-owners").onchange = function () { FS().owners = this.checked; A.changed(); };
         $("f-contested").onchange = function () { var fs = FS(); fs.contested = this.checked; if (fs.contested) fs.kind = "concern"; A.changed(); };
-        $("f-fuel").onchange = function () {
+        $("f-fuel").onchange = function (e) {
           var fs = FS();
-          fs.fuel = Array.prototype.map.call(this.querySelectorAll("input:checked"), function (i) { return i.value; });
+          if (e.target.classList.contains("fall")) Array.prototype.forEach.call(this.querySelectorAll(".fsub input"), function (i) { i.checked = e.target.checked; });
+          fs.fuel = Array.prototype.map.call(this.querySelectorAll("input[value]:checked"), function (i) { return i.value; });
           if (fs.fuel.length === FUELS.length) fs.fuel = [];
           else if (!fs.fuel.length) fs.fuel = [NO_COUNTRY];   // nothing ticked: nothing matches
           A.changed();
@@ -1022,6 +1070,8 @@
       // lines the sheet already holds are not waiting on a call (progress and tab counts); the decision filter (default undecided) hides them like any decided line
       counted: function (l) { return !landed(l); },
       routeArray: function (f, vs) {
+        if (f === "fuel" && vs.indexOf("oil") >= 0) vs = FUELS.filter(function (k) { return vs.indexOf(k) >= 0 || LIQUIDS.indexOf(k) >= 0; });
+        if (f === "fuel" && vs.length === FUELS.length) vs = [];
         return vs.filter(function (c) { return c === NO_COUNTRY || (f === "fuel" ? FUELS : countries()).indexOf(c) >= 0; });
       },
       // the route is also kept in this browser, per scope (same key as the standalone pipelines app, so saved routes carry over)
