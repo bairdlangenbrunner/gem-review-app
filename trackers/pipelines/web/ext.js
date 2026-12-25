@@ -339,7 +339,7 @@
         return '<label class="check' + (LIQUIDS.indexOf(k) >= 0 ? " fsub" : "") + '"' + tipAttrs(FUEL_TIP[k]) + '><input type="checkbox" ' + attrs + "> " + FUEL_LABEL[k] + " (" + count + ")</label>";
       }
       var some = LIQUIDS.filter(on).length;
-      box.innerHTML = '<details class="cdrop fdrop"' + (open ? " open" : "") + '><summary>fuel</summary><div class="cmenu">' +
+      box.innerHTML = '<details class="cdrop fdrop"' + (open ? " open" : "") + '><summary>fuel</summary><div class="cmenu"><button type="button" class="ctoggle">' + (FUELS.every(on) ? "deselect all" : "select all") + "</button>" +
         FUELS.map(function (k) {
           return (k === LIQUIDS[0] ? row("oil", 'class="fall"' + (some === LIQUIDS.length ? " checked" : ""), liquid) : "") +
             row(k, 'value="' + k + '"' + (on(k) ? " checked" : ""), c[k]);
@@ -1026,6 +1026,13 @@
         };
         $("f-owners").onchange = function () { FS().owners = this.checked; A.changed(); };
         $("f-contested").onchange = function () { var fs = FS(); fs.contested = this.checked; if (fs.contested) fs.kind = "concern"; A.changed(); };
+        $("f-fuel").onclick = function (e) {
+          if (!e.target.classList.contains("ctoggle")) return;
+          e.stopPropagation();   // the redraw replaces the button, and the click must not then count as one outside the menu
+          var fs = FS();
+          fs.fuel = !fs.fuel.length || FUELS.every(function (k) { return fs.fuel.indexOf(k) >= 0; }) ? [NO_COUNTRY] : [];   // empty = every fuel
+          A.changed();
+        };
         $("f-fuel").onchange = function (e) {
           var fs = FS();
           if (e.target.classList.contains("fall")) Array.prototype.forEach.call(this.querySelectorAll(".fsub input"), function (i) { i.checked = e.target.checked; });

@@ -19,6 +19,7 @@ var CARDS = {
   M4: ["oil", "condensate/NGL", ["crude", "ngl"]],
   O1: ["oil", "CO2", ["other"]], O2: ["oil", "", ["other"]], O3: ["oil", undefined, ["other"]], O4: ["oil", "ammonia", ["other"]],
   E1: ["oil", "petrochemicals", ["chem"]], E2: ["oil", "", ["chem"], "Mont Belvieu-Longview Ethylene Pipeline"], E3: ["oil", "NGL", ["ngl"], "Lone Star Ethane Pipeline"],
+  E4: ["oil", "petrochemicals - propylene", ["chem"]], E5: ["oil", "petrochemicals - butylenes", ["chem"]], E6: ["oil", "petrochemicals - pyrolysis gasoline", ["chem"]],
   L1: ["oil", "", ["crude"], "Hobbs to Midland and Loving to Midland crude lines"], L2: ["oil", "", ["products"], "Salt Lake City-Reno Products Pipeline"], L3: ["oil", "NGL", ["ngl"], "Old Crude Line"],
   B1: ["both", "", ["gas", "crude", "products", "ngl", "chem", "other"]]
 };
@@ -62,11 +63,11 @@ test("the menu counts each group, and the liquid total counts a two-fuel pipelin
     shown(A, ["gas"]);
     h = P.$("f-fuel").innerHTML;
     assert.match(h, /> gas \(4\)</);
-    assert.match(h, /> liquid \(23\)</);
+    assert.match(h, /> liquid \(26\)</);
     assert.match(h, /> crude oil \(8\)</);
     assert.match(h, /> refined products \(7\)</);
     assert.match(h, /> NGL and LPG \(8\)</);
-    assert.match(h, /> petrochemicals \(3\)</);
+    assert.match(h, /> petrochemicals \(6\)</);
     assert.match(h, /> other liquids \(5\)</);
   });
 });
@@ -86,4 +87,24 @@ test("a saved link from before the split still means every liquid", function () 
     var P = page("#/?fuel=" + c[0]);
     return P.booted.then(function () { assert.deepEqual(plain(P.app.api.FS.fuel), c[1], c[0]); });
   }));
+});
+
+test("the select-all button ticks every fuel, then clears them all", function () {
+  var P = page();
+  return P.booted.then(function () {
+    var A = P.app.api;
+    function click() { P.$("f-fuel").onclick({target: {classList: {contains: function (c) { return c === "ctoggle"; }}}, stopPropagation: function () {}}); }
+    function label() { return /class="ctoggle">([^<]*)</.exec(P.$("f-fuel").innerHTML)[1]; }
+    shown(A, ["gas"]);
+    assert.equal(label(), "select all");
+    click();
+    assert.deepEqual(plain(A.FS.fuel), []);
+    assert.equal(A.S.visible.length, Object.keys(CARDS).length);
+    assert.equal(label(), "deselect all");
+    click();
+    assert.equal(A.S.visible.length, 0);
+    assert.equal(label(), "select all");
+    click();
+    assert.equal(A.S.visible.length, Object.keys(CARDS).length);
+  });
 });
