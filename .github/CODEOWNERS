@@ -1,6 +1,5 @@
-# Everything needs Baird's review, since review_core/ and the build code reach every tracker page.
+# Approval is not required on main (2026-12-23). These lines only ask Baird to look at pull requests; they do not block a merge or a direct push.
 * @bairdlangenbrunner
-# The LNG carriers extension and its tests have no code owner, so Rob can change them without a review.
 /trackers/lng/
 /tests/test_tracker_lng.py
 /tests/js/lng.test.js
