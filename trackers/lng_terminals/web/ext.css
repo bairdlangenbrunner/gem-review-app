@@ -1,0 +1,33 @@
+/* LNG terminals only. Colors come from the shared page's variables. */
+.loc { margin-top: 10px; }
+.loc .panes { display: flex; flex-wrap: wrap; gap: 12px; }
+.loc .pane { flex: 0 1 300px; min-width: 0; }
+.loc .ttl, .tl .ttl { font-size: 12px; font-weight: 600; color: var(--muted); }
+.loc .nopt { font-size: 13px; color: var(--muted); border: 1px dashed var(--line); padding: 40px 8px; text-align: center; }
+.loc .tiles { position: relative; width: 100%; aspect-ratio: 1 / 1; overflow: hidden; border: 1px solid var(--line); background: var(--bg); }
+.loc .tiles img { position: absolute; width: 50%; height: 50%; display: block; }
+.loc .cross { position: absolute; background: #e5252a; pointer-events: none; }
+.loc .cross.h { width: 24px; height: 2px; transform: translate(-50%, -1px); }
+.loc .cross.v { width: 2px; height: 24px; transform: translate(-1px, -50%); }
+.loc .coord, .loc .cap { font-size: 13px; margin-top: 4px; }
+.loc .attr, .tl .sub, .nrow .sub { font-size: 12px; color: var(--muted); }
+.loc .mapimg { margin-top: 10px; }
+.warnline { margin-top: 8px; padding: 6px 10px; font-size: 13px; border-left: 3px solid #d08700; background: var(--bg); }
+.tl { margin-top: 10px; font-size: 13px; }
+.tl .tlu { margin-top: 6px; font-weight: 600; }
+.tl table, .facts { border-collapse: collapse; margin-top: 4px; }
+.tl td, .facts td { padding: 2px 14px 2px 0; vertical-align: top; }
+.tl td:first-child, .facts td:first-child { color: var(--muted); white-space: nowrap; }
+.tl tr.gone { text-decoration: line-through; color: var(--muted); }
+.nrow { border-collapse: collapse; width: 100%; font-size: 13px; }
+.nrow th { text-align: left; font-size: 12px; color: var(--muted); }
+.nrow th, .nrow td { padding: 4px 10px 4px 6px; vertical-align: top; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.nrow { table-layout: fixed; }
+.nrow .nf { width: 24%; }
+.nrow .nv { width: 34%; }
+.chip.warn { color: var(--warn); border-color: var(--warn); }
+.chip.ingem { color: var(--accept); border-color: var(--accept); }
+
+/* the source link box on an item: the shared sheet styles text boxes but not this one */
+.icall input[type="url"] {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; min-height: 32px; max-width: 16em; }
