@@ -106,7 +106,7 @@
       var all = A.cards(), c = {suggestions: {n: 0, open: 0}, "new": {n: 0, open: 0}, duplicates: {n: 0, open: 0}};
       S.visible.forEach(function (i) {
         var p = all[i], done = A.cardDone(p), k = c[qtabOf(p)];     // the core's test, so the counts agree with what "hide done" leaves in the list
-        if (S.hideDone && done && i !== S.pin) return;
+        if (A.hideDoneOn() && done && i !== S.pin) return;
         k.n++;
         if (!done) k.open++;
       });
@@ -401,7 +401,7 @@
     function help(rows) {
       return rows.filter(function (r) { return r[0] !== "i"; }).map(function (r) {
         if (r[0] === "s") return ["s", "suggest a different value: a form on the change (value, kind, links, note; Cmd/Ctrl+Enter saves, esc cancels)"];
-        if (r[0] === "d") return ["d", "show / hide the change's notes and record"];
+        if (r[0] === "n") return ["n", "show / hide the change's notes and record"];
         return r;
       });
     }
@@ -614,7 +614,7 @@
         if (!LANDED && S.visible.length) {
           LANDED = true;
           if (firstInQueue() == null) {
-            var alt = QTABS.map(function (t) { return t[0]; }).filter(function (t) { return S.visible.some(function (i) { var p = A.cards()[i]; return qtabOf(p) === t && !(S.hideDone && A.cardDone(p)); }); })[0];
+            var alt = QTABS.map(function (t) { return t[0]; }).filter(function (t) { return S.visible.some(function (i) { var p = A.cards()[i]; return qtabOf(p) === t && !(A.hideDoneOn() && A.cardDone(p)); }); })[0];
             if (alt) QTAB = alt;
           }
           var f = firstInQueue();
@@ -626,7 +626,7 @@
       emptyOpen: function () { return EMPTY_OPEN && firstInQueue() == null; },
       // a tab with no card at all under the filters says so; with "hide done" on, the core's "every vessel in view is done" note stands
       emptyNote: function () {
-        if (S.hideDone || S.visible.some(function (i) { return inQueue(A.cards()[i]); })) return "";
+        if (A.hideDoneOn() || S.visible.some(function (i) { return inQueue(A.cards()[i]); })) return "";
         if (QTAB === "duplicates") return "<b>No possible duplicates.</b><br>No group of rows is flagged or staged under the current filters.";
         return QTAB === "new" ? "<b>No new vessels.</b><br>The batches propose no new rows under the current filters."
           : "<b>Nothing to decide.</b><br>No vessel in the backend has a change or item under the current filters. New rows are on the new tab.";

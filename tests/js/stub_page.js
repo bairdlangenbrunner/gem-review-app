@@ -91,7 +91,7 @@ function page(opts) {
       setTimeout(function () { wait(n + 1); }, 5);
     })(0);
   });
-  return {ctx: ctx, app: ctx.ReviewApp, $: document.getElementById, booted: booted};
+  return {ctx: ctx, listeners: listeners, app: ctx.ReviewApp, $: document.getElementById, booted: booted};
 }
 
 module.exports = {ROOT: ROOT, noop: noop, plain: plain, element: element, memoryStorage: memoryStorage, page: page};

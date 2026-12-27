@@ -151,3 +151,84 @@ test("pipelines: a push in the browser's log shows as applied when the page load
     assert.deepEqual(plain(l.applied), {by: "push", at: at(2)});
   });
 });
+
+test("settled waits for the shared log, rejects when a write fails, and writes the missing records on the next try", function () {
+  var docs = {}, down = true, writes = 0;
+  var db = {
+    collection: function () { return {onSnapshot: function (ok) { ok({docs: []}); }}; },
+    doc: function (id) { return {set: function (b) { writes++; return new Promise(function (ok, no) { setTimeout(function () { if (down) return no(new Error("offline")); docs[id] = b; ok(); }, 5); }); }}; }
+  };
+  var P = page();
+  return P.booted.then(function () {
+    var G = P.ctx.StaticStore.state, St = P.ctx.StaticStore.Store || P.app.api.Store;
+    return St.settled().then(function () {                       // a page without a shared log has nothing to wait for
+      G.db = db; G.first = false; G.uid = "u"; G.device = "d";
+      return St.decide([{key: "a::W1:0", decision: "accept"}]);
+    }).then(function () { return St.settled(); }).then(function () { assert.fail("a failed write must reject"); }, function (e) {
+      assert.match(e.message, /offline/);
+      assert.deepEqual(docs, {});
+      down = false;
+      return St.settled();
+    }).then(function () {
+      assert.equal(writes, 2);
+      assert.equal(docs["logs/u~d~0"].records.length, 1);
+      assert.equal(docs["logs/u~d~0"].records[0].key, "a::W1:0");
+    });
+  });
+});
+
+// a shared log in memory: sets land after a tick, and every open page then gets a snapshot
+function sharedLog(docs) {
+  var subs = [];
+  function snap() { return {docs: Object.keys(docs).map(function (k) { return {id: k.slice(5), data: function () { return JSON.parse(JSON.stringify(docs[k])); }}; })}; }
+  return {
+    collection: function () { return {onSnapshot: function (ok) { subs.push(ok); setTimeout(function () { ok(snap()); }, 0); }}; },
+    doc: function (id) { return {set: function (b) { b = JSON.parse(JSON.stringify(b)); return new Promise(function (ok) { setTimeout(function () { docs[id] = b; subs.forEach(function (f) { f(snap()); }); ok(); }, 1); }); }}; }
+  };
+}
+function sharedPage(db) {
+  var ns = {db: db, downloads: null, comments: null, user: {id: function () { return Promise.resolve("u"); }, me: function () { return Promise.resolve({id: "u", name: "Bea Lane"}); }, can: function () { return Promise.resolve(true); }}};
+  var ls = stub.memoryStorage();
+  ls.setItem("review-artifact-device", "dev");
+  return stub.page({
+    globals: {REVIEW_STATIC: {reviewer: "BL", data: dataset(), tracker: {}}, localStorage: ls, claude: {use: function (n) { return Promise.resolve(ns[n]); }}},
+    before: [[STORE_JS, "static_store.js"]], after: []
+  });
+}
+function idsIn(docs) { var out = []; Object.keys(docs).forEach(function (k) { docs[k].records.forEach(function (r) { out.push(r.id); }); }); return out; }
+
+test("a rebuild that retired lines never drops a record from the shared log, and a save then keeps every one", function () {
+  var docs = {}, all = [];
+  for (var i = 0; i < 530; i++) all.push({id: "r" + i, key: i % 20 ? "a::W1:0" : "a::gone:" + i, ts: new Date(Date.UTC(2026, 11, 23, 12, 0, i)).toISOString(), reviewer: "BL", decision: "accept"});
+  [0, 1, 2].forEach(function (n) { docs["logs/u~dev~" + n] = {uid: "u", device: "dev", n: n, records: all.slice(n * 250, (n + 1) * 250)}; });
+  var P = sharedPage(sharedLog(docs));
+  return P.booted.then(function () {
+    var St = P.ctx.StaticStore;
+    return St.whoami().then(function () { return St.settled(); }).then(function () {
+      assert.equal(new Set(idsIn(docs)).size, 530, "opening the page changes nothing");
+      return St.decide([{key: "a::W1:0", decision: "reject"}]);
+    }).then(function () { return St.settled(); }).then(function () {
+      var ids = idsIn(docs);
+      assert.equal(ids.length, 531);
+      assert.equal(new Set(ids).size, 531);
+      all.forEach(function (r) { assert.ok(ids.indexOf(r.id) >= 0, r.id); });
+      assert.equal(docs["logs/u~dev~2"].records.length, 31);
+    });
+  });
+});
+
+test("saves past 250 records start a new block, and two tabs of one browser keep each other's records", function () {
+  var docs = {}, db = sharedLog(docs), A = sharedPage(db), B = sharedPage(db);
+  function many(St, n) { var p = []; for (var i = 0; i < n; i++) p.push(St.decide([{key: "a::W1:0", decision: i % 2 ? "accept" : "reject"}])); return Promise.all(p); }
+  return Promise.all([A.booted, B.booted]).then(function () {
+    var a = A.ctx.StaticStore, b = B.ctx.StaticStore;
+    return Promise.all([a.whoami(), b.whoami()]).then(function () { return many(a, 249); }).then(function () { return a.settled(); }).then(function () {
+      return Promise.all([many(a, 3), many(b, 4)]);
+    }).then(function () { return new Promise(function (r) { setTimeout(r, 700); }); }).then(function () {
+      var ids = new Set(idsIn(docs));
+      a.log().concat(b.log()).forEach(function (r) { assert.ok(ids.has(r.id), "in the shared log"); });
+      assert.equal(ids.size, 256);
+      assert.ok(Object.keys(docs).length >= 2);
+    });
+  });
+});

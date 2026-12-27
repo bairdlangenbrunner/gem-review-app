@@ -84,7 +84,7 @@ function dataset() {
   };
 }
 function find(A, pid) { var hit = -1; A.cards().forEach(function (p, i) { if (p.pid === pid) hit = i; }); return hit; }
-function showCard(P, pid) { var A = P.app.api; A.FS.status = []; A.refilter(true); A.S.pipe = find(A, pid); A.renderCard(); return P.$("card").innerHTML; }
+function showCard(P, pid) { var A = P.app.api; A.FS.status = []; A.FS.decision = ""; A.S.hideDone = false; A.refilter(true); A.S.pipe = find(A, pid); A.renderCard(); return P.$("card").innerHTML; }
 function click(P, sel) {
   var ev = {target: {closest: function (s) { return s === sel ? {getAttribute: function () { return "1"; }} : null; }}, preventDefault: function () {}};
   (P.$("card")._listeners.click || []).forEach(function (fn) { fn(ev); });
@@ -106,6 +106,9 @@ test("the card head carries the copy for Chrome button; clicking it copies the p
     // the opening points at the public instructions page; the message carries only this plant's specifics
     assert.match(t, /^You are helping Baird apply reviewed edits to one plant in the GEM project database web form\.\nBefore you touch the form, open this page and read all of it: https:\/\/raw\.githubusercontent\.com\/bairdlangenbrunner\/gogpt-researcher\/main\/docs\/chrome_apply_instructions\.md\nThat page says how to fill in the form\. This message says what to change\. If you cannot open the page, stop and tell me\.\n\n/);
     assert.match(t, /\n\nAPPLIER: Baird Langenbrunner\nDATE: \d{4}-\d\d-\d\d\nCOUNTRY: United States\nPLANT: Bobcat Energy Center \(GEM plant id L100001062090; Iowa, United States\)\nOpen: https:\/\/gem-project-db\.herokuapp\.com\/projects\/edit\/100001062090\n\nEDITS \(3\), already in the order of work\n\n/);
+    // clearing the Validation Report is required, said before the changes and again after them (Baird 2026-12-23)
+    assert.match(t, /REQUIRED ON EVERY PLANT: CLEAR THE VALIDATION REPORT\n[\s\S]*Only oil and gas count\. Ignore every item on a unit whose main fuel is coal or bioenergy[\s\S]*Fix every other item still there, even when this message does not mention it\.[\s\S]*\n\nAPPLIER:/);
+    assert.match(t, /BEFORE YOU LEAVE THIS PLANT: reload, read the validation panel on the page, and fix every item left that is not on a coal or bioenergy unit\.[\s\S]*VALIDATION: L100001062090, before/);
     // the how-to lives on the instructions page, not in the message
     assert.doesNotMatch(t, /RULES|ORDER OF WORK|UNIT NAMES|On the form|Record of Full Updates|Never press Return/);
     // the three accepted edits, in card order except that ownership goes last, with the current and new values and the links to add; the two kept links are never repeated
@@ -123,7 +126,7 @@ test("the card head carries the copy for Chrome button; clicking it copies the p
     assert.match(t, /ENTITIES: Bobcat Holdings LLC \(parent\) is not in GEM's entity list yet\.\n\n/);
     assert.doesNotMatch(t, /Interstate Power and Light Co \(owner\)/);
     // the read-back format is on the instructions page
-    assert.match(t, /WHEN DONE\nReload the page and reply with the read-back in section 11 of the instructions page, one JSON object per record id\.\n$/);
+    assert.match(t, /WHEN DONE\nReload the page and reply with the read-back in section 11 of the instructions page, one JSON object per record id, one per validation fix, and the VALIDATION line\.[^\n]*VALIDATION CHECK: 1 of 1 plants read no errors[^\n]*\nDo not write DONE while a Validation Report item is open[^\n]*\nWhen everything is finished, end your last reply with the word DONE on its own line\. If you are waiting on the researcher, do not write it yet\.\n$/);
     assert.equal(t, P.app.chromeText(A.cards()[A.S.pipe]));
   });
 });
@@ -144,8 +147,19 @@ test("new units at a tracked plant and a new plant have their own wording; a car
     showCard(P, "new:severn-barge-station"); click(P, "button[data-chrome]");
     var np = copied.pop();
     assert.match(np, /added on the new unit 1\n/);
-    assert.match(np, /PLANT: Severn barge station \(new to GEM; Iowa, United States\)\nI have already created this project in the web form and have its edit page open in this tab\. Do not create another one\.\n\n/);
-    assert.match(np, /NEW PLANT \(1\)\n\n1\. Fill in the plant fields of Severn barge station in Iowa, United States\. The project already exists, so set these fields on it and leave any field already filled in that matches:\n   Then add unit 1, named 1:\n     Capacity \(MW\): 300\n     Status: announced\n     Links to add:\n       Status Data Source: https:\/\/www\.sec\.gov[^\n]*\n   Last, after the units, set the ownership fields of the plant:\n     Owner\(s\): Acme Power LLC \[100%\]\n     Links to add:\n       Owners Data Source: https:\/\/www\.sec\.gov/);
+    // a plant GEM does not track: the side panel creates the project itself, from the front page (Baird 2026-12-24)
+    assert.match(np, /\nAPPROVED: NEW PROJECTS TO CREATE\nI approve creating this new project in the GEM project database at https:\/\/gem-project-db\.herokuapp\.com:\n- Severn barge station\nPasting this message is my approval\. Do not ask me to confirm it[^\n]*\n[^\n]*It never covers deleting: if you think a project, a unit or anything else has to be deleted, stop and ask me first\.\n/);
+    assert.doesNotMatch(add, /APPROVED: NEW PROJECTS/);
+    // a suspected duplicate is skipped without a question and reported with a recommendation, for a new unit as for a new plant
+    [add, np].forEach(function (m) {
+      assert.match(m, /\nPOSSIBLE DUPLICATES: SKIP, THEN LOOK INTO THEM\n[\s\S]*do not create or add it, and do not ask me\. Go straight on to the next plant\.\n[\s\S]*write the line POSSIBLE DUPLICATES: NEEDS REVIEW[\s\S]*your best recommendation/);
+    });
+    assert.doesNotMatch(np, /create the project anyway/);
+    assert.match(np, /PLANT: Severn barge station \(new to GEM; Iowa, United States\)\nThis plant is not in GEM yet\. Create its project first, then fill it in\. I have already approved creating it \(see APPROVED at the top\): do not ask again\.\n1\. Open https:\/\/gem-project-db\.herokuapp\.com\/\n2\. Check that Combustion is the selected project type\.[^\n]*\n3\. Click "Units" at the top of the page\.\n4\. Look in the list for a project named exactly: Severn barge station\n[^\n]*do not create another[^\n]*\n5\. Click "New Project" at the top right\.\n6\. Type this name in the name box, exactly: Severn barge station\n   Then press Return\./);
+    assert.doesNotMatch(np, /already created this project|\nOpen: /);
+    assert.match(np, /NEW PROJECT: Severn barge station, then the address of its edit page\.\n/);
+    assert.doesNotMatch(add, /Create its project|NEW PROJECT/, "a new unit at a tracked plant creates no project");
+    assert.match(np, /NEW PLANT \(1\)\n\n1\. Fill in the plant fields of Severn barge station in Iowa, United States\. Set these fields on the project you created above, and leave any field already filled in that matches:\n   Then add unit 1, named 1:\n     Capacity \(MW\): 300\n     Status: announced\n     Links to add:\n       Status Data Source: https:\/\/www\.sec\.gov[^\n]*\n   Last, after the units, set the ownership fields of the plant:\n     Owner\(s\): Acme Power LLC \[100%\]\n     Links to add:\n       Owners Data Source: https:\/\/www\.sec\.gov/);
     // nothing accepted: the button still works and copies every proposed change that is not rejected, with a note saying so
     var html = showCard(P, "L2");
     assert.match(html, /class="bulk chrome" data-chrome="1"/);
@@ -221,5 +235,456 @@ test("engine counts sit at the top of a card with the total capacity: on a new r
     h = showCard(P, "L100001062090");
     var cap = h.indexOf('<td class="f">Capacity (MW)</td>'), eng = h.indexOf('<td class="f">Number Of Engines</td>');
     assert.ok(cap >= 0 && eng > cap, "the unchanged total shows just above the engine count");
+  });
+});
+
+// ---- copy run for Chrome ----
+// n tracked plants with one accepted status change each, all in development
+function many(n) {
+  var d = dataset(), out = [];
+  for (var i = 1; i <= n; i++) {
+    var id = "L" + (1000 + i);
+    out.push({pid: id, plant_pid: id, card_kind: "plant", name: "Plant " + i, dir: "a", country: "United States", state: "Iowa",
+              units: [{gem_unit_id: "U" + i, unit_name: "1", status: "announced"}],
+              lines: [line(id, id + ":status", {gem_unit_id: "U" + i, unit_name: "1", decision: "accept", reviewed: true, tier: "medium"})], items: []});
+  }
+  d.plants = out;
+  return d;
+}
+function dialogClick(P, attr, value) {
+  var ev = {currentTarget: P.$("dialog"), target: {closest: function (s) { return s === "button[" + attr + "]" ? {getAttribute: function () { return value; }} : null; }}};
+  P.$("dialog")._listeners.click.forEach(function (fn) { fn(ev); });
+}
+function openRun(P) { P.$("run-btn")._listeners.click.forEach(function (fn) { fn({}); }); return P.$("dialog").innerHTML; }
+
+test("a run takes 5, 10, 20, 50 or all plants, starts at 5, and the next run starts after the plants already copied", function () {
+  var P = page(many(60));
+  return P.booted.then(function () {
+    var copied = [];
+    P.app.api.copyText = function (t) { copied.push(t); };
+    P.app.api.FS.status = []; P.app.api.FS.decision = ""; P.app.api.S.hideDone = false; P.app.api.refilter(true);
+    var h = openRun(P);
+    assert.equal(P.$("dialog").open, true);
+    assert.deepEqual((h.match(/data-runsize="\d+" aria-pressed="\w+">\w+/g) || []).map(function (s) { return s.replace(/.*size="(\d+)".*pressed="(\w+)">(\w+)/, "$1 $2 $3"); }),
+      ["5 true 5", "10 false 10", "20 false 20", "50 false 50", "0 false all"]);
+    [["10", 10], ["20", 20], ["50", 50], ["0", 60], ["5", 5]].forEach(function (c) {
+      dialogClick(P, "data-runsize", c[0]);
+      assert.match(P.$("dialog").innerHTML, new RegExp(">copy " + c[1] + " plants<"));
+    });
+    assert.equal(copied.length, 0, "nothing is copied before the copy button");
+    dialogClick(P, "data-runact", "copy");
+    assert.equal(P.$("dialog").open, false);
+    assert.match(copied[0], /PLANT 1 OF 5 =+\n[\s\S]*PLANT: Plant 1 \([\s\S]*PLANT 5 OF 5 =+\n[\s\S]*PLANT: Plant 5 \(/);
+    assert.doesNotMatch(copied[0], /PLANT: Plant 6 /);
+    h = openRun(P);
+    assert.match(h, /5 changes left out because they were copied before/);
+    dialogClick(P, "data-runact", "copy");
+    assert.match(copied[1], /PLANT: Plant 6 \([\s\S]*PLANT: Plant 10 \(/);
+    assert.doesNotMatch(copied[1], /PLANT: Plant 5 /);
+    // putting the last run back brings back that run only
+    openRun(P); dialogClick(P, "data-runact", "back"); dialogClick(P, "data-runact", "copy");
+    assert.equal(copied[2], copied[1]);
+  });
+});
+
+test("the run message: one opening, the database, each plant's accepted changes, one ending; it asks for the RUN line the logger reads", function () {
+  var d = many(2);
+  d.plants[1].lines.push(line("L1002", "L1002:capacity", {column: "Capacity (MW)", columns: ["Capacity (MW)"], ref_col: "Capacity Data Source", gem_unit_id: "U2", unit_name: "1"}));
+  var P = page(d);
+  return P.booted.then(function () {
+    var A = P.app.api, copied = [];
+    A.copyText = function (t) { copied.push(t); };
+    A.FS.status = []; A.FS.decision = ""; A.S.hideDone = false; A.refilter(true);
+    openRun(P); dialogClick(P, "data-runact", "copy");
+    var t = copied[0];
+    assert.match(t, /^You are helping Baird apply reviewed edits to 2 plants in the GEM project database web form, one plant after another\.\n/);
+    assert.equal(t.split("Before you touch the form").length, 2);
+    assert.equal(t.split("\nWHEN DONE\n").length, 2);
+    assert.match(t, /\nDATABASE: live, https:\/\/gem-project-db\.herokuapp\.com\nAPPLIER: Baird Langenbrunner\n/);
+    assert.match(t, /\nOpen: https:\/\/gem-project-db\.herokuapp\.com\/projects\/edit\/1002\n/);
+    assert.match(t, /Record id: L1002:capacity/, "a change not decided yet is in the run: copying accepts it");
+    assert.match(t, /Its first line is:\nRUN: live, 2 plants\n/);
+    assert.equal(t.split("REQUIRED ON EVERY PLANT").length, 2, "the rule opens the message once");
+    assert.equal(t.split("BEFORE YOU LEAVE THIS PLANT").length, 3, "and closes each plant");
+    assert.match(t, /VALIDATION CHECK: \(plants whose validation panel shows no errors, not counting coal and bioenergy units\) of 2 plants read no errors/);
+  });
+});
+
+test("a run on the suggestions tab leaves out plants waiting for an entity, new units and new plants, watch cards, held changes and plants the filters hide", function () {
+  var P = page(dataset());
+  return P.booted.then(function () {
+    var A = P.app.api;
+    A.FS.status = []; A.FS.decision = ""; A.S.hideDone = false; A.refilter(true);
+    var run = P.app.chromeRun(0, false);
+    // A company the database lacks holds back only a change that names it (Baird 2026-12-23). Bobcat Holdings LLC is named by no change
+    // (as when a question brought the company up), so nothing waits and the owner change, which names a company GEM has, goes.
+    assert.deepEqual(stub.plain(run.picked.map(function (x) { return x.p.name; })), ["Bobcat Energy Center", "Quiet station"]);
+    assert.equal(run.waiting.length, 0);
+    assert.equal(run.creates, 0, "the suggestions tab lists no card of new units or plants");
+    // a change that names the missing company waits, and the plant's other changes still go
+    var own = A.cards()[find(A, "L100001062090")].lines.filter(function (l) { return l.record_id === "L100001062090:plant:owner-s"; })[0];
+    var was = own.proposed_values["Owner(s)"];
+    own.proposed_values["Owner(s)"] = "Bobcat Holdings LLC [100%]";
+    run = P.app.chromeRun(0, false);
+    assert.deepEqual(stub.plain(run.waiting.map(function (w) { return [w.p.name, w.held, w.whole]; })), [["Bobcat Energy Center", 1, false]]);
+    assert.equal(run.picked[0].lines.indexOf(own), -1);
+    assert.ok(run.picked[0].lines.length);
+    assert.match(openRun(P), /Owner and operator changes, and new plants or units that name the company as owner or operator, are left out until the company is created in the database: <b>Bobcat Energy Center<\/b> needs Bobcat Holdings LLC \(parent\), so its 1 ownership change stays behind and its other changes go/);
+    P.$("dialog").close && P.$("dialog").close();
+    // the lookup text "found no match" means the company is missing, though it holds the word "found"
+    var ent = A.cards()[find(A, "L100001062090")].items[0];
+    ent.lookup_result = "entity_lookup.py found no match for Bobcat Holdings.";
+    assert.equal(P.app.chromeRun(0, false).waiting.length, 1);
+    own.proposed_values["Owner(s)"] = was;
+    ent.lookup_result = "Existing entity, reuse it.";
+    run = P.app.chromeRun(0, false);
+    assert.equal(run.picked.length, 2);
+    var ids = stub.plain(run.picked[0].lines.map(function (l) { return l.record_id; })).sort();
+    assert.equal(ids.indexOf("L100001062090:G2:start-year"), -1, "a held change never goes");
+    assert.ok(ids.indexOf("L100001062090:G2:capacity") >= 0, "an undecided change goes");
+    assert.ok(ids.indexOf("L100001062090:plant:owner-s") >= 0, "an accepted minor change goes");
+    assert.equal(run.fresh, 2, "Bobcat's capacity and Quiet station's status have no call yet");
+    A.FS.q = "quiet"; A.refilter(true);
+    assert.deepEqual(stub.plain(P.app.chromeRun(0, false).picked.map(function (x) { return x.p.name; })), ["Quiet station"], "the search leaves Bobcat out");
+  });
+});
+
+test("on the new tab a run takes the cards of new units and new plants: a new plant's project is created by the side panel, and one that names a missing owner waits", function () {
+  var P = page(dataset());
+  return P.booted.then(function () {
+    var A = P.app.api, copied = [];
+    A.copyText = function (t) { copied.push(t); };
+    A.FS.status = []; A.FS.decision = ""; A.S.hideDone = false; A.refilter(true);
+    A.selectPipe(find(A, "new:severn-barge-station"));        // opening it switches to the new tab, on its rows sub-tab
+    assert.equal(P.$("qhead").hidden, false, "the copy batch button shows over the new rows");
+    var run = P.app.chromeRun(5, false);
+    assert.deepEqual(stub.plain(run.picked.map(function (x) { return [x.p.pid, x.lines.length]; })), [["L100001062090#add", 1], ["new:severn-barge-station", 1]]);
+    assert.equal(run.creates, 1);
+    var h = openRun(P);
+    assert.match(h, /Copies the new plants and new units of the next cards in the list on the left/);
+    assert.deepEqual(h.match(/data-runsize="\d+"/g), ['data-runsize="5"', 'data-runsize="10"'], "the new tab offers 5 or 10 only");
+    assert.match(h, /1 plant in this run is not in GEM yet\. The side panel creates a new project for each one/);
+    assert.match(h, /<b>New unit GT1<\/b><div class="runval">Unit name: GT1<\/div><div class="runval">Capacity \(MW\): 21\.3<\/div><details><summary>1 link to add/);
+    assert.match(h, /<b>New plant: a new project is created with this name<\/b><div class="runval">Owner\(s\): Acme Power LLC \[100%\]<\/div>[\s\S]*<b>New unit 1<\/b><div class="runval">Capacity \(MW\): 300<\/div>/);
+    dialogClick(P, "data-runact", "copy");
+    var t = copied[0];
+    assert.match(t, /PLANT 1 OF 2 =+\n[\s\S]*\nOpen: https:\/\/gem-project-db\.herokuapp\.com\/projects\/edit\/100001062090\n[\s\S]*NEW UNITS \(1\)[\s\S]*PLANT 2 OF 2 =+\n[\s\S]*Create its project first[\s\S]*5\. Click "New Project" at the top right\.[\s\S]*NEW PLANT \(1\)/);
+    assert.equal(t.split("Create its project first").length, 2, "only the plant GEM does not track gets a project");
+    assert.match(t, /PLANTS IN THIS RUN: 2\n\nAPPROVED: NEW PROJECTS TO CREATE\nI approve creating this new project in the GEM project database at https:\/\/gem-project-db\.herokuapp\.com:\n- Severn barge station\n[\s\S]*?\n\nPOSSIBLE DUPLICATES: SKIP, THEN LOOK INTO THEM\n[\s\S]*?\n\nHOW TO WORK THROUGH THE RUN\n/, "the approval names each project once, before the plants");
+    // copied once, so the next run has nothing; a practice run opens the test database's front page
+    assert.equal(P.app.chromeRun(5, false).picked.length, 0);
+    assert.match(P.app.chromeRunText(P.app.chromeRun(5, true).picked, true), /1\. Open https:\/\/testdata2-gem-project-db-9960d182aa9b\.herokuapp\.com\/\n/);
+    // a new plant whose owner the database does not have yet waits whole
+    var card = A.cards()[find(A, "new:severn-barge-station")];
+    card.items.push({key: "a::x:entity:acme", record_id: "x:entity:acme", pid: card.pid, dir: "a", kind: "entity", gem_unit_id: "", unit_name: "", entity_name: "Acme Power LLC", role: "owner",
+                     lookup_result: "No match in the entity list.", links: [], verifications: {}, notes: "", call: null, call_note: "", group: 1, group_label: "status", checks: [19], pm: false, irp: false});
+    run = P.app.chromeRun(5, true);
+    assert.deepEqual(stub.plain(run.picked.map(function (x) { return x.p.pid; })), ["L100001062090#add"]);
+    assert.deepEqual(stub.plain(run.waiting.map(function (w) { return [w.p.name, w.whole]; })), [["Severn barge station", true]]);
+  });
+});
+
+test("a run is what the left list shows: the decision filter and hide done pick its plants and changes, and a minor change held by default stays out", function () {
+  var d = many(3);
+  d.plants[1].lines[0].decision = null; d.plants[1].lines[0].reviewed = false;                     // Plant 2: nothing decided
+  d.plants[2].lines.push(line("L1003", "L1003:capacity", {column: "Capacity (MW)", columns: ["Capacity (MW)"], ref_col: "Capacity Data Source", gem_unit_id: "U3", unit_name: "1"}));   // Plant 3: one accepted, one open
+  d.plants[2].lines.push(line("L1003", "L1003:fuel", {column: "Fuel", columns: ["Fuel"], ref_col: "Fuel Data Source", gem_unit_id: "U3", unit_name: "1", severity: "minor"}));
+  var P = page(d);
+  return P.booted.then(function () {
+    var A = P.app.api;
+    function names(run) { return stub.plain(run.picked.map(function (x) { return x.p.name + ": " + x.lines.map(function (l) { return l.column; }).join(", "); })); }
+    A.FS.status = []; A.FS.decision = "undecided"; A.S.hideDone = true; A.refilter(true);
+    assert.deepEqual(names(P.app.chromeRun(0, false)), ["Plant 2: Status", "Plant 3: Capacity (MW)"], "Plant 1 is done, so the list and the run leave it out; Plant 3's accepted status is hidden too");
+    var h = openRun(P);
+    assert.match(h, /2 plants, 2 changes[^<]*<\/b> 2 of them are not accepted yet\. /);
+    assert.match(h, />accept and copy 2 plants</);
+    assert.match(h, /not accepted yet<\/span>/);
+    A.FS.decision = "accept"; A.S.hideDone = false; A.refilter(true);
+    assert.deepEqual(names(P.app.chromeRun(0, false)), ["Plant 1: Status", "Plant 3: Status"]);
+    A.FS.decision = ""; A.refilter(true);
+    assert.deepEqual(names(P.app.chromeRun(0, false)), ["Plant 1: Status", "Plant 2: Status", "Plant 3: Status, Capacity (MW)"]);
+  });
+});
+
+test("copying a live run saves an accept for each change with no call yet; a practice run saves none; a failed save says not to paste", function () {
+  var d = many(2);
+  d.plants[1].lines[0].decision = null; d.plants[1].lines[0].reviewed = false;
+  var P = page(d);
+  return P.booted.then(function () {
+    var A = P.app.api, copied = [], sent = [], fail = true;
+    A.copyText = function (t) { copied.push(t); };
+    A.Store.decide = function (recs) {
+      if (fail) return Promise.reject(new Error("offline"));
+      sent.push(stub.plain(recs));
+      return Promise.resolve(recs.map(function (r) { return {key: r.key, decision: r.decision, reviewer: "BL", ts: "2026-12-23T09:00:00-05:00"}; }));
+    };
+    A.FS.status = []; A.FS.decision = ""; A.S.hideDone = false; A.refilter(true);
+    openRun(P);
+    P.$("dialog")._listeners.change.forEach(function (fn) { fn({target: {id: "run-practice", checked: true}}); });
+    dialogClick(P, "data-runact", "copy");
+    assert.equal(copied.length, 1);
+    assert.equal(A.cards()[1].lines[0].decision, null, "practice leaves the change undecided");
+    openRun(P);
+    P.$("dialog")._listeners.change.forEach(function (fn) { fn({target: {id: "run-practice", checked: false}}); });
+    dialogClick(P, "data-runact", "copy");
+    return new Promise(function (r) { setTimeout(r, 0); }).then(function () {
+      assert.equal(P.$("dialog").open, true, "the dialog stays open when the accepts are not saved");
+      assert.match(P.$("run-err").textContent, /not saved \(offline\), so do not paste/);
+      assert.equal(P.app.chromeRun(0, false).picked.length, 2, "nothing is remembered as copied");
+      fail = false;
+      dialogClick(P, "data-runact", "copy");
+      return new Promise(function (r) { setTimeout(r, 0); });
+    }).then(function () {
+      assert.deepEqual(sent, [[{key: "a::L1002:status", decision: "accept", via: "chrome-run"}]]);
+      assert.equal(P.$("dialog").open, false);
+      assert.equal(A.cards()[1].lines[0].decision, "accept");
+      assert.equal(P.app.chromeRun(0, false).picked.length, 0, "both plants are remembered as copied");
+    });
+  });
+});
+
+test("a practice run opens the test database and is not remembered; a change edited after it was copied goes out again", function () {
+  var P = page(many(1));
+  return P.booted.then(function () {
+    var A = P.app.api, copied = [];
+    A.copyText = function (t) { copied.push(t); };
+    A.FS.status = []; A.FS.decision = ""; A.S.hideDone = false; A.refilter(true);
+    openRun(P);
+    P.$("dialog")._listeners.change.forEach(function (fn) { fn({target: {id: "run-practice", checked: true}}); });
+    dialogClick(P, "data-runact", "copy");
+    assert.match(copied[0], /DATABASE: practice, https:\/\/testdata2-/);
+    assert.match(copied[0], /RUN: practice, 1 plant\n/);
+    assert.doesNotMatch(copied[0], /https:\/\/gem-project-db\.herokuapp\.com/);
+    assert.equal(P.app.chromeRun(5, false).picked.length, 1);
+    openRun(P);
+    P.$("dialog")._listeners.change.forEach(function (fn) { fn({target: {id: "run-practice", checked: false}}); });
+    dialogClick(P, "data-runact", "copy");
+    assert.equal(P.app.chromeRun(5, false).picked.length, 0);
+    A.cards()[0].lines[0].proposed_values = {Status: "construction"};
+    assert.equal(P.app.chromeRun(5, false).picked.length, 1);
+  });
+});
+
+test("a dated step's links are in the message under the step's own name, and a new status row lists its links even when the unit's Data Source cell holds them", function () {
+  var d = many(1), l = d.plants[0].lines[0];
+  l.current_ref = [SEC, DNR];
+  d.plants[0].lines.push(line("L1001", "L1001:step", {column: "", columns: ["Milestone: announced"], ref_col: "", gem_unit_id: "U1", unit_name: "1", current: {"Milestone: announced": ""}, current_ref: null,
+    proposed_values: {"Milestone: announced": "March 2024"}, proposed_refs: [DNR], milestone_refs: {"Milestone: announced Data Source": [DNR]}, decision: "accept", reviewed: true, action: "Put the link in the entry's source."}));
+  var P = page(d);
+  return P.booted.then(function () {
+    P.app.api.FS.status = []; P.app.api.FS.decision = ""; P.app.api.S.hideDone = false; P.app.api.refilter(true);
+    var t = P.app.chromeRunText(P.app.chromeRun(5, false).picked, false);
+    // the step is a row of the timeline card, not a box: the message says which row, what to do when it is there undated, and where its links go
+    assert.match(t, /the row whose status is announced\.\n   If that row is there with no "Event year": click edit on it and set the date to March 2024 /);
+    assert.match(t, /If there is no announced row: add one with that date\./);
+    assert.match(t, /give this date under "Milestone: announced" and the row's links under "Milestone: announced Data Source"/);
+    assert.ok(t.indexOf('   Add to the "Status Datasource" box of that announced row (click edit on the row to see it):\n     ' + DNR + "\n") > 0);
+    assert.ok(t.indexOf("   Set to: pre-construction\n   Add to the Status Data Source box:\n     " + SEC + "\n     " + DNR + "\n") > 0);
+    assert.doesNotMatch(t, /already in the box/);
+  });
+});
+
+test("an edit two batches share is remembered for each, so it is not offered again", function () {
+  var d = many(1), other = line("L1001", "L1001:status", {key: "b::L1001:status", dir: "b", gem_unit_id: "U1", unit_name: "1", decision: "accept", reviewed: true, tier: "medium", proposed_refs: [DNR]});
+  d.plants[0].lines.push(other);
+  var P = page(d);
+  return P.booted.then(function () {
+    P.app.api.copyText = function () {}; P.app.api.FS.status = []; P.app.api.FS.decision = ""; P.app.api.S.hideDone = false; P.app.api.refilter(true);
+    openRun(P); dialogClick(P, "data-runact", "copy");
+    assert.equal(P.app.chromeRun(5, false).picked.length, 0);
+  });
+});
+
+test("a plant-wide line of several columns shows each sibling's own value, not [object Object]", function () {
+  var d = many(1);
+  d.plants[0].lines = [line("L1001", "L1001:loc", {kind: "plant", column: "Latitude", columns: ["Latitude", "Longitude"], ref_col: "", gem_unit_id: "U1", current: {Latitude: "41.1", Longitude: "-91.5"}, proposed_values: {Latitude: "41.2", Longitude: "-91.6"},
+    proposed_refs: [], sibling_unit_ids: ["U9"], sibling_current: {U9: {Latitude: "40.0", Longitude: "-91.5"}}, decision: "accept", reviewed: true})];
+  var P = page(d);
+  return P.booted.then(function () {
+    P.app.api.FS.status = []; P.app.api.FS.decision = ""; P.app.api.S.hideDone = false; P.app.api.refilter(true);
+    var t = P.app.chromeRunText(P.app.chromeRun(5, false).picked, false);
+    assert.match(t, /Now: 41\.1 on U1; 40\.0 on U9\n/); assert.match(t, /Now: -91\.5\n/);
+  });
+});
+
+// ---- counts agree with what is listed (Baird 2026-12-23) ----
+function nplants(P) { return +(P.$("scope").innerHTML.match(/>(\d+) plants?,<\/span>/) || [])[1]; }
+function tabN(P, name) { return +(P.$("qtabs").innerHTML.match(new RegExp(name + ' <span class="n">(\\d+)')) || [])[1]; }
+function rows(P) { return (P.$("pipes").innerHTML.match(/<li data-i=/g) || []).length; }
+
+test("hide done: the header, the state menu and the tab all leave out a finished plant; a decision filter for decided changes makes the switch wait", function () {
+  var d = many(3);
+  d.plants[1].lines[0].decision = null; d.plants[1].lines[0].reviewed = false;       // Plants 1 and 3 are done, Plant 2 is open
+  var P = page(d);
+  return P.booted.then(function () {
+    var A = P.app.api;
+    A.FS.status = []; A.FS.decision = ""; A.S.hideDone = true; A.changed();
+    assert.equal(rows(P), 1); assert.equal(tabN(P, "suggestions"), 1); assert.equal(nplants(P), 1);
+    assert.match(P.$("f-state").innerHTML, /Iowa \(1\)/);
+    A.FS.decision = "accept"; A.changed();
+    assert.equal(A.hideDoneOn(), false, "accept asks for decided changes, so hide done waits");
+    assert.equal(rows(P), 2); assert.equal(tabN(P, "suggestions"), 2); assert.equal(nplants(P), 2);
+    assert.match(P.$("card").innerHTML, /id="line-\d+"/, "the open card shows its accepted change");
+    assert.equal(A.S.hideDone, true, "the saved switch is untouched");
+    A.S.hideDone = false; A.FS.decision = ""; A.changed();
+    assert.equal(rows(P), 3); assert.equal(nplants(P), 3);
+  });
+});
+
+test("a plant whose changes are all decided is done even with a question open: hide done drops it, and with the switch off its row names the open item", function () {
+  var d = many(1);
+  d.plants[0].items = [{key: "a::L1001:qa-1", record_id: "L1001:qa-1", pid: "L1001", dir: "a", kind: "concern", gem_unit_id: "", unit_name: "", concern_type: "existence", question: "Is it built?", call: null, reviewed: false}];
+  var P = page(d);
+  return P.booted.then(function () {
+    var A = P.app.api;
+    A.FS.status = []; A.FS.decision = ""; A.S.hideDone = true; A.changed();
+    assert.equal(rows(P), 0, "the open question does not keep the plant listed");
+    assert.equal(nplants(P), 0); assert.equal(tabN(P, "suggestions"), 0);
+    A.S.hideDone = false; A.changed();
+    assert.equal(rows(P), 1);
+    assert.match(P.$("pipes").innerHTML, /1 &middot; done &middot; 1 item open/);
+  });
+});
+
+test("a card opens on the minor tab when the filter shows only its minor changes, and decided by counts follow the filters", function () {
+  var d = many(2);
+  d.plants[0].lines.push(line("L1001", "L1001:fuel", {column: "Fuel", columns: ["Fuel"], ref_col: "Fuel Data Source", gem_unit_id: "U1", unit_name: "1", severity: "minor"}));
+  d.plants.forEach(function (p) { p.lines[0].decided_by = "BL"; });
+  d.plants[1].state = "Texas";
+  var P = page(d);
+  return P.booted.then(function () {
+    var A = P.app.api;
+    A.FS.status = []; A.FS.decision = "hold"; A.S.hideDone = false; A.changed();
+    assert.equal(A.S.tab, "minor", "the held minor change is what the filter lists");
+    A.FS.decision = "accept"; A.changed();
+    assert.equal(A.S.tab, "major");
+    A.FS.decision = "undecided"; A.changed();
+    assert.match(P.$("f-by").innerHTML, />BL \(2\)</);
+    A.FS.state = ["Texas"]; A.changed();
+    assert.match(P.$("f-by").innerHTML, />BL \(1\)</);
+  });
+});
+
+test("a card of items only is done once each item has its call, so hide done drops it", function () {
+  var d = many(1);
+  d.plants.push({pid: "L1001#watch", plant_pid: "L1001", card_kind: "watch", name: "Plant 1", dir: "a", country: "United States", state: "Iowa", units: [], lines: [],
+    items: [{key: "a::L1001:watch-1", record_id: "L1001:watch-1", pid: "L1001#watch", dir: "a", kind: "monitor", gem_unit_id: "", unit_name: "", watch_case: "other scope", call: "hold", reviewed: true}]});
+  var P = page(d);
+  return P.booted.then(function () {
+    var A = P.app.api, w = A.cards()[1];
+    assert.equal(A.cardDone(w), true);
+    w.items[0].call = null; w.items[0].reviewed = false;
+    assert.equal(A.cardDone(w), false);
+  });
+});
+
+test("undo most recent copy forgets the run and takes back the accepts that copy saved, leaving a change given another call since", function () {
+  var d = many(3);
+  d.plants.forEach(function (p) { p.lines[0].decision = null; p.lines[0].reviewed = false; });
+  var P = page(d);
+  return P.booted.then(function () {
+    var A = P.app.api, sent = [], wait = function () { return new Promise(function (r) { setTimeout(r, 0); }); };
+    A.copyText = function () {};
+    A.Store.decide = function (recs) {
+      sent.push(stub.plain(recs));
+      return Promise.resolve(recs.map(function (r) { return r.undo ? {key: r.key, undecided: true, reviewer: "BL", ts: new Date().toISOString()} : {key: r.key, decision: r.decision, reviewer: "BL", ts: new Date().toISOString()}; }));
+    };
+    A.FS.status = []; A.FS.decision = "undecided"; A.S.hideDone = true; A.refilter(true);
+    assert.match(openRun(P), />accept and copy 3 plants</);
+    dialogClick(P, "data-runact", "copy");
+    return wait().then(function () {
+      assert.equal(A.cards()[0].lines[0].decision, "accept");
+      assert.equal(P.app.chromeRun(0, false).picked.length, 0);
+      A.cards()[2].lines[0].decision = "reject";                         // a call made since the copy is left alone
+      assert.match(openRun(P), />undo most recent copy</);
+      dialogClick(P, "data-runact", "back");
+      return wait();
+    }).then(function () {
+      assert.deepEqual(sent[1], [{key: "a::L1001:status", undo: true}, {key: "a::L1002:status", undo: true}]);
+      assert.equal(A.cards()[0].lines[0].reviewed, false);
+      assert.equal(A.cards()[2].lines[0].decision, "reject");
+      assert.deepEqual(stub.plain(P.app.chromeRun(0, false).picked.map(function (x) { return x.p.name; })), ["Plant 1", "Plant 2"]);
+    });
+  });
+});
+
+test("the header counts the changes in view: under the filters and hide done, major only until the other tabs are opened", function () {
+  var d = many(2);
+  d.plants[1].lines[0].decision = null; d.plants[1].lines[0].reviewed = false;
+  d.plants[1].lines.push(line("L1002", "L1002:fuel", {column: "Fuel", columns: ["Fuel"], ref_col: "Fuel Data Source", gem_unit_id: "U2", unit_name: "1", severity: "minor"}));
+  var P = page(d);
+  return P.booted.then(function () {
+    var A = P.app.api;
+    function shown() { return (P.$("scope").innerHTML.match(/>(\d+ changes?) in view</) || [])[1]; }
+    A.FS.status = []; A.FS.decision = ""; A.S.hideDone = false; A.changed();
+    assert.equal(shown(), "2 changes", "the accepted and the open major change; the minor one is behind the +");
+    A.S.moreTabs = true; A.changed();
+    assert.equal(shown(), "3 changes");
+    A.S.moreTabs = false; A.S.hideDone = true; A.changed();
+    assert.equal(shown(), "1 change", "hide done drops Plant 1 and its accepted change");
+    A.FS.decision = "hold"; A.changed();
+    assert.equal(shown(), "1 change", "the hold view opens on the minor tab, where the change held by default is");
+  });
+});
+
+test("a dated step's card is headed with the step and its date", function () {
+  var d = many(1);
+  d.plants[0].lines = [line("L1001", "L1001:milestone-pre-construction", {column: "", columns: ["Milestone: pre-construction"], proposed_values: {"Milestone: pre-construction": "January 2024"},
+    current: {"Milestone: pre-construction": ""}, gem_unit_id: "U1", unit_name: "1", decision: null, reviewed: false})];
+  var P = page(d);
+  return P.booted.then(function () {
+    P.app.api.FS.status = []; P.app.api.FS.decision = ""; P.app.api.S.pipe = 0; P.app.api.changed();
+    assert.match(P.$("card").innerHTML, /<span class="col">Status timeline: pre-construction, January 2024<\/span>/);
+  });
+});
+
+test("a change copied before but with no call now goes out again and is labeled; one still accepted stays out", function () {
+  var P = page(many(3));
+  return P.booted.then(function () {
+    var A = P.app.api, wait = function () { return new Promise(function (r) { setTimeout(r, 0); }); };
+    A.copyText = function () {};
+    A.FS.status = []; A.FS.decision = ""; A.S.hideDone = false; A.refilter(true);
+    openRun(P);
+    dialogClick(P, "data-runact", "copy");
+    return wait().then(function () {
+      assert.equal(P.app.chromeRun(0, false).picked.length, 0);
+      [0, 2].forEach(function (i) { var l = A.cards()[i].lines[0]; l.decision = null; l.reviewed = false; });      // their accepts were lost
+      A.refilter(true);
+      var run = P.app.chromeRun(0, false);
+      assert.deepEqual(stub.plain(run.picked.map(function (x) { return x.p.name; })), ["Plant 1", "Plant 3"]);
+      assert.equal(run.again, 2);
+      assert.equal(run.sent, 1);
+      var h = openRun(P);
+      assert.match(h, /2 of them were copied before but have no saved call/);
+      assert.match(h, /not accepted yet, copied before/);
+      assert.match(h, /1 change left out because it was copied before/);
+    });
+  });
+});
+
+test("a run counts as copied only once the shared log has its accepts; a second press tries the shared log again", function () {
+  var d = many(1);
+  d.plants[0].lines[0].decision = null; d.plants[0].lines[0].reviewed = false;
+  var P = page(d);
+  return P.booted.then(function () {
+    var A = P.app.api, calls = 0, up = false, state = "synced", wait = function () { return new Promise(function (r) { setTimeout(r, 0); }); };
+    A.copyText = function () {};
+    A.Store.decide = function (recs) { calls++; return Promise.resolve(recs.map(function (r) { return {key: r.key, decision: r.decision, reviewer: "BL", ts: "2026-12-25T09:00:00-05:00"}; })); };
+    A.Store.status = function () { return {state: state, message: ""}; };
+    A.Store.settled = function () { state = up ? "synced" : "error"; return up ? Promise.resolve() : Promise.reject(new Error("offline")); };
+    A.FS.status = []; A.FS.decision = ""; A.S.hideDone = false; A.refilter(true);
+    openRun(P);
+    dialogClick(P, "data-runact", "copy");
+    return wait().then(function () {
+      assert.match(P.$("run-err").textContent, /not saved \(offline\)/);
+      assert.equal(P.app.chromeRun(0, false).picked.length, 1, "not remembered as copied");
+      up = true;
+      dialogClick(P, "data-runact", "copy");
+      return wait();
+    }).then(function () {
+      assert.equal(calls, 1);
+      assert.equal(P.$("dialog").open, false);
+      assert.equal(P.app.chromeRun(0, false).picked.length, 0);
+    });
   });
 });

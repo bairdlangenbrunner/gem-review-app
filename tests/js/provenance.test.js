@@ -134,15 +134,18 @@ test("lightbox: Esc is taken in the capture phase, and only while the lightbox i
 });
 
 // ---- the pipelines details block ----
-function details() {
+function hooks() {
   var cap = "window.__T = null; (function () { var d = window.ReviewApp.define; window.ReviewApp.define = function (t) {" +
     " var f = typeof t === 'function' ? function (A) { return (window.__T = t(A)); } : (window.__T = t); return d.call(this, f); }; })();";
   var store = {caps: {decide: true}, whoami: function () { return Promise.resolve("BL"); },
                load: function () { return Promise.resolve({built: "2026-10-01T00:00:00-04:00", dirs: ["a"], cards: []}); },
                decide: function () { return Promise.resolve([]); }, item: function () { return Promise.resolve([]); }};
   var P = stub.page({globals: {StaticStore: store}, before: opts_geo(), after: [[cap, "wrap.js"], [PIPELINES_EXT, "ext.js"]]});
-  return P.booted.then(function () { return P.ctx.__T.lineDetails; });
+  return P.booted.then(function () { return P.ctx.__T; });
 }
+// the pipelines itemBody hook, read the same way
+function itemBodyFn() { return hooks().then(function (T) { return T.itemBody; }); }
+function details() { return hooks().then(function (T) { return T.lineDetails; }); }
 function opts_geo() { return [[GEO_JS, "geo.js"]]; }
 
 var PROV = {
@@ -202,5 +205,45 @@ test("pipelines new row: every data point first, then every source link in one s
     var at = order.map(function (s) { return h.indexOf(s); });
     at.forEach(function (i, n) { assert.ok(i >= 0, order[n] + " present"); if (n) assert.ok(i > at[n - 1], order[n] + " after " + order[n - 1]); });
     assert.doesNotMatch(h, /unchecked/, "no check marks when the candidate's links were not checked");
+  });
+});
+
+test("pipelines notes: sectioned notes keep their line breaks and link their sources, on lines and items", function () {
+  return details().then(function (fn) {
+    var note = "The capacity stays 2,700.\n\nWhere to find it\n- The project page is at https://example.org/a. It says <2.7>.";
+    var link = '<a href="https://example.org/a" target="_blank" rel="noopener">https://example.org/a</a>. It says &lt;2.7&gt;.';
+    var h = fn({notes: note, verifications: [{url: "https://example.org/b", note: "see https://example.org/a. It says <2.7>."}]});
+    assert.ok(h.indexOf('<span class="k">researcher notes</span>The capacity stays 2,700.\n\nWhere to find it\n- The project page is at ' + link) >= 0);
+    assert.ok(h.indexOf('<span class="k src"><a href="https://example.org/b" target="_blank" rel="noopener">https://example.org/b</a></span>see ' + link) >= 0);
+  });
+});
+
+test("pipelines items: the first paragraph opens the card and the whole note sits under notes, once", function () {
+  return itemBodyFn().then(function (fn) {
+    var note = "This may duplicate P0002.\n\nWhat the sources say\n- See https://example.org/a.";
+    var x = fn({kind: "concern", key: "k", researcher_notes: note});
+    assert.match(x.html, /^<div class="body">This may duplicate P0002\.<\/div><details data-more><summary>notes<\/summary><div class="dtxt">/);
+    assert.ok(x.html.indexOf("What the sources say\n- See <a href=\"https://example.org/a\"") > 0);
+    assert.ok(x.used.researcher_notes);
+    var short = fn({kind: "concern", key: "k", researcher_notes: "One plain fact."});
+    assert.doesNotMatch(short.html, /<details/);
+    var rec = fn({kind: "concern", key: "k", recommendation: "Merge the two rows.", researcher_notes: note});
+    assert.match(rec.html, /^<div class="body">Merge the two rows\.<\/div><details data-more>/);
+    var cut = fn({kind: "concern", key: "k", recommendation: new Array(98).join("word ") + "https://example.org/a/long/address/that/is/cut"});
+    assert.doesNotMatch(cut.html, /<a /);   // half a web address never becomes a link
+    assert.ok(!cut.used.recommendation);
+  });
+});
+
+test("pipelines details: no internal words on a status card that also covers the source record (P0063 Double H)", function () {
+  return details().then(function (fn) {
+    var l = {notes: "The line stopped in July 2025.", staleness_rule: "none",
+             covers: [{ref_col: "Status [ref]", kind: "fill", class_out: "REFS_ADDED", notes: "The 10-K says so on page 7.", verifications: [{url: "https://x.example/a", note: "Page 7."}]}]};
+    var h = fn(l);
+    assert.match(h, /notes on the sources/);
+    assert.match(h, /The 10-K says so on page 7\./);
+    assert.doesNotMatch(h, /staleness|also decides|refs-leg|REFS_ADDED|record\)|Status \[ref\]/);
+    assert.match(fn({notes: "a", staleness_rule: "4y->cancelled"}), /No news for four years, so treated as cancelled\./);
+    assert.equal(fn({notes: "", staleness_rule: "n/a -- operating"}), "");
   });
 });

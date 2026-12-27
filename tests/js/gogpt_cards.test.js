@@ -87,10 +87,15 @@ test("the queue lists the sections in order, with their card counts; a plant GEM
     var html = P.$("pipes").innerHTML;
     var secs = [], re = /<li class="qsec">.*?>([a-z ]+)<\/span> <span class="n">(\d+)<\/span><\/li>/g, m;
     while ((m = re.exec(html))) secs.push(m[1] + " " + m[2]);
-    assert.deepEqual(secs, ["plants 1", "watch list 1"]);
+    assert.deepEqual(secs, ["watch list 1"]);
+    // the plants heading is the fixed row above the list, beside the batch copy button; the new tab has neither
+    assert.match(P.$("qhead-n").innerHTML, />plants<\/span> <span class="n">1<\/span>/);
+    assert.equal(P.$("qhead").hidden, false);
     assert.doesNotMatch(html, /Severn barge station/);
     assert.match(P.$("qtabs").innerHTML, /data-qtab="new" aria-selected="false"[^>]*>new <span class="n">2<\/span>/);
     A.selectPipe(find(A, "new:severn-barge-station"));    // opening it switches the tab
+    assert.equal(P.$("qhead").hidden, false);            // the new rows keep the copy batch button, with no plants count beside it
+    assert.equal(P.$("qhead-n").innerHTML, "");
     assert.match(P.$("qtabs").innerHTML, /data-qtab="new" aria-selected="true"/);
     assert.match(P.$("pipes").innerHTML, /Severn barge station[\s\S]*?new plant/);
     A.selectPipe(find(A, "L1#add"));
@@ -130,9 +135,24 @@ test("the new tab splits into two sub-tabs: the cards with a row to add, and the
     html = P.$("pipes").innerHTML;
     assert.match(P.$("qsubs").innerHTML, /data-qsub="leads" aria-selected="true"/);
     assert.match(html, /Patapsco peaker/);
+    assert.equal(P.$("qhead").hidden, true);             // a lead or a question is nothing to type in, so no copy batch button
     assert.doesNotMatch(html, /Severn barge station/);
     A.selectPipe(find(A, "L1"));                           // off the new tab the sub-tabs go away
     assert.equal(P.$("qsubs").hidden, true);
+  });
+});
+
+test("an add with only a grid queue behind it carries the red tag on its card and in the plant list, and no other add does", function () {
+  var d = dataset(), pid = "new:severn-barge-station";
+  d.plants.filter(function (p) { return p.pid === pid; })[0].lines[0].queue_only = true;
+  var P = page(d);
+  return P.booted.then(function () {
+    var A = P.app.api;
+    assert.match(showCard(P, pid), /class="chip queueonly"[^>]*>queue only, no other source</);
+    A.S.hideDone = false;
+    A.selectPipe(find(A, pid));                  // the new tab, where its row is listed
+    assert.equal((P.$("pipes").innerHTML.match(/class="queuetag"/g) || []).length, 1);
+    assert.doesNotMatch(showCard(P, "L1#add"), /queueonly/);
   });
 });
 
@@ -610,7 +630,7 @@ test("the status question button on a tabbed card gives the fold notice, then Sh
   });
 });
 
-test("with hide done on, a new plant with its row decided but a question open stays listed; once nothing is open it is never opened from its sub-tab, even clicked again", function () {
+test("with hide done on, a new plant with its row decided is done even with a question open (Baird 2026-12-23), and is never opened from its sub-tab, even clicked again", function () {
   var d = dataset();
   var sev = d.plants[2];                                                // Severn barge station: its one row decided, an open question left
   sev.lines[0].reviewed = true; sev.lines[0].decision = "accept";
@@ -623,13 +643,9 @@ test("with hide done on, a new plant with its row decided but a question open st
       var ev = {target: {closest: function (q) { return q === "button[data-qsub]" ? {getAttribute: function () { return v; }} : null; }}};
       (P.$("qsubs")._listeners.click || []).forEach(function (fn) { fn(ev); });
     }
-    assert.equal(A.cardDone(A.cards()[iSev]), false);                  // the open question keeps it on the list
-    A.selectPipe(iSev);                                                 // onto the new tab, rows sub-tab
-    assert.equal(A.queueHides(iSev), false);
-    assert.match(P.$("qsubs").innerHTML, /data-qsub="rows" aria-selected="true"[^>]*>new plants and units <span class="n">2<\/span>/);
+    assert.equal(A.cardDone(A.cards()[iSev]), true);                   // its row has a call: the open question no longer keeps it on the list
+    assert.equal(A.queueHides(iSev), true);
     sev = A.cards()[iSev];
-    sev.items[0].call = "accept"; sev.items[0].reviewed = true;        // the question called: now done
-    assert.equal(A.cardDone(sev), true);
     A.S.pipe = iSev; A.renderQueue(); A.renderCard();                  // left open, as right after its last call
     clickSub("leads"); clickSub("rows");                                // onto the rows sub-tab, then clicked again
     assert.notEqual(A.S.pipe, iSev);
@@ -918,7 +934,7 @@ test("the header and the country menu count plants the same way: each plant once
     var A = P.app.api;
     A.FS.status = []; A.changed();                 // every status on; redraws the header and the menus
     // four cards (Brandywine, new units at Brandywine, Brandywine watch, Severn barge station) are two plants
-    assert.match(P.$("scope").innerHTML, /<span class="nplants">2 plants<\/span>/);
+    assert.match(P.$("scope").innerHTML, /<span class="nplants"[^>]*>2 plants,<\/span>/);
     var m = P.$("f-country").innerHTML.match(/> United States \((\d+)\)/);
     assert.equal(m && m[1], "2");
   });
@@ -1002,5 +1018,16 @@ test("a state filter saved under the older key (country, states, quarter) is res
   return P.booted.then(function () {
     assert.deepEqual(plain(P.app.api.FS.state), ["Maryland"]);
     assert.match(ls.getItem("review-page-route:gogpt|United States|Baird Langenbrunner") || "", /st=Maryland/);
+  });
+});
+
+test("a note about one source sits under that source's address: a link as written, with no space or colon after it", function () {
+  var d = dataset(), url = "https://edms.example.gov/app/doc/view?doc=15444007";
+  d.plants[0].lines[0].verifications = {};
+  d.plants[0].lines[0].verifications[url] = {ok: true, note: "Table 1 on page 4."};
+  var P = page(d);
+  return P.booted.then(function () {
+    var html = showCard(P, d.plants[0].pid, true);
+    assert.ok(html.indexOf('<span class="k src"><a href="' + url + '" target="_blank" rel="noopener">' + url + "</a></span>Table 1 on page 4.</div>") >= 0);
   });
 });

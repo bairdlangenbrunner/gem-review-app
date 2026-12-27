@@ -1,7 +1,7 @@
 /* Store adapter for the single-file review page (review_core/build_static.py) and the claude.ai artifact built from it. Same interface as the loopback adapter at the top of app.js (caps, load, whoami, decide, item), plus mode "static", download, logs, requestPush, speak, keysFor and apply (so app.js shows records that arrive later by the store's speaker rules) and one method per marker the tracker declares (GOGPT: flag).
    There is no server here, so this file does what review_core/store.py does: it checks every record against the dataset exactly as the store does (keep the two in step), keeps the log, and lays the log over the data.
    The dataset rides in the page: window.REVIEW_STATIC.data when a test or an old page puts it there, else the gzip blob in #review-blob ({data, index, legacy}: the packed key index from build_static.pack_index and the older keys from build_static.legacy_map).
-   The log lives in this browser (localStorage, one key per build and set of folders; a rebuilt page carries the calls of earlier builds over) and, on a published artifact, in the artifact database: documents logs/<viewer id>~<browser>~<n>, 250 records each. Every record gets a uuid id here, which the decision ledger dedupes on.
+   The log lives in this browser (localStorage, one key per build and set of folders; a rebuilt page carries the calls of earlier builds over) and, on a published artifact, in the artifact database: documents logs/<viewer id>~<browser>~<n>, about 250 records each, only ever added to. Every record gets a uuid id here, which the decision ledger dedupes on.
    The tracker block (window.REVIEW_STATIC.tracker, TrackerConfig.page_block) gives the vocabularies and, in rules, the limits and patterns the store checks with (store.page_rules). A tracker's ext.js can add more through StaticStore.extend({...}) and StaticStore.addType(name, validate) before the page boots.
    Nothing here reaches the decision store, the GEM database or a sheet: import_log.py carries the records into the ledger. */
 (function () {
@@ -60,7 +60,7 @@
     me: CFG.reviewer || "reviewer", email: "", uid: "", device: "",
     own: [],          // the records this browser wrote (and recovered), oldest first
     remote: {},       // doc id -> the latest body of every other log document
-    seen: {}, shown: {}, pending: [], synced: {}, rv: 0,
+    seen: {}, shown: {}, pending: [], blocks: {}, rv: 0,
     storage: true, db: null, dl: null, state: "local", message: "", syncing: false, again: false, first: true, loaded: false, dirty: false
   };
 
@@ -498,9 +498,33 @@
 
   // ---- the shared log (the artifact database) ----
   function prefix() { return segment(G.uid || "anon") + "~" + segment(G.device) + "~"; }
+  // The blocks are append-only: a record already in one is never moved, dropped or rewritten away, even when this build has no line for it any more.
+  // (Until 2026-12-25 the blocks were slices of this browser's log by position. A rebuild that retired a few lines shortened the log, every later record moved up, the full blocks still counted 250 and were skipped, and the last block was written without its first records: 80 of a reviewer's calls went missing.)
+  function hold(n, recs) {        // take in what the log holds for block n, keeping any record of ours another tab wrote over
+    var b = G.blocks[n], have = {}, gone;
+    if (!b) { G.blocks[n] = {recs: recs.slice(), dirty: false}; return; }
+    recs.forEach(function (r) { if (r) have[fingerprint(r)] = 1; });
+    gone = b.recs.filter(function (r) { return r && !have[fingerprint(r)]; });
+    b.recs = recs.concat(gone);
+    if (gone.length) b.dirty = true;
+  }
+  function place() {              // put every record of this browser that is in no block yet into the first block with room, else a new one
+    var have = {}, ns = Object.keys(G.blocks).map(Number).sort(function (a, b) { return a - b; }), at = 0;
+    ns.forEach(function (n) { G.blocks[n].recs.forEach(function (r) { if (r) have[fingerprint(r)] = 1; }); });
+    G.own.forEach(function (r) {
+      var f = fingerprint(r);
+      if (have[f]) return;
+      have[f] = 1;
+      while (at < ns.length && G.blocks[ns[at]].recs.length >= CHUNK) at++;
+      if (at === ns.length) { var n = ns.length ? ns[ns.length - 1] + 1 : 0; ns.push(n); G.blocks[n] = {recs: [], dirty: false}; }
+      var b = G.blocks[ns[at]];
+      b.recs = b.recs.concat([r]); b.dirty = true;
+    });
+    return ns.filter(function (n) { return G.blocks[n].dirty; });
+  }
   function body(n) {
     return {reviewer: G.me, email: G.email, uid: G.uid, device: G.device, n: n, built: G.built, dirs: G.dirs,
-            updated: now(), records: G.own.slice(n * CHUNK, (n + 1) * CHUNK)};
+            updated: now(), records: G.blocks[n].recs.slice()};
   }
   function fail(e) {
     var code = (e && (e.code || e.message)) || "unknown";
@@ -513,16 +537,11 @@
     if (!G.db || G.first) return;
     if (G.syncing) { G.again = true; return; }
     G.syncing = true; G.again = false;
-    var todo = [], chunks = Math.ceil(G.own.length / CHUNK);
-    for (var n = 0; n < chunks; n++) {
-      var want = Math.min(CHUNK, G.own.length - n * CHUNK);
-      if (G.synced[n] !== want) todo.push(n);
-    }
-    var p = Promise.resolve();
+    var todo = place(), p = Promise.resolve();
     todo.forEach(function (n) {
       p = p.then(function () {
-        var b = body(n);
-        return G.db.doc("logs/" + prefix() + n).set(b).then(function () { G.synced[n] = b.records.length; });
+        G.blocks[n].dirty = false;      // a record added while the write is on its way marks the block again
+        return G.db.doc("logs/" + prefix() + n).set(body(n)).then(null, function (e) { G.blocks[n].dirty = true; throw e; });
       });
     });
     p.then(function () {
@@ -530,6 +549,19 @@
       G.state = "synced"; G.message = "";
       if (G.again) sync();
     }, function (e) { G.syncing = false; fail(e); });
+  }
+  // resolves once every record of this browser is in the shared log (at once on a page without one), rejects when it did not get there; a failed write is tried again first
+  function settled() {
+    if (!G.db) return G.state === "error" ? Promise.reject(new Error(G.message || "the shared log is not available")) : Promise.resolve();
+    if (G.state === "error") { G.state = "synced"; sync(); }
+    return new Promise(function (ok, no) {
+      (function wait(i) {
+        if (!G.db || G.state === "error") return no(new Error(G.message || "the shared log is not available"));
+        if (!G.first && !G.syncing) return ok();
+        if (i > 60) return no(new Error("the shared log did not answer"));
+        setTimeout(function () { wait(i + 1); }, 250);
+      })(0);
+    });
   }
   function settle() { return new Promise(function (ok) { (function wait(i) { if (!G.syncing || i > 40) return ok(); setTimeout(function () { wait(i + 1); }, 250); })(0); }); }
   // records the page does not show yet, oldest first; one older than what its key shows is dropped
@@ -565,7 +597,7 @@
       if (own) {                      // this browser's chunks (and the one-document log of the older page): note what the log holds, recover what this browser lost
         if (id.indexOf(mine) === 0) {
           var n = Number(id.slice(mine.length));
-          if (!has(G.synced, n) || G.first) G.synced[n] = b.records.length;
+          if (n >= 0) hold(n, b.records);
         }
         var ids = {};
         G.own.forEach(function (r) { ids[fingerprint(r)] = 1; });
@@ -582,7 +614,7 @@
     }
     var first = G.first;
     G.first = false;
-    if (first) sync();
+    if (first || Object.keys(G.blocks).some(function (n) { return G.blocks[n].dirty; })) sync();
     // a first snapshot that beat the page's load is laid on by load itself; one that came after the load gave up waiting is delivered like any later one
     if (first && !G.loaded) return;
     var shown = H.showOthers ? incoming : self;
@@ -770,6 +802,7 @@
     download: download,
     saveFile: saveFile,
     requestPush: requestPush,
+    settled: settled,
     logs: logs,
     // for tests and for a reviewer who wants to look: this browser's raw log
     log: function () { return G.own.slice(); },

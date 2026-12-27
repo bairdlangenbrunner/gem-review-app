@@ -101,8 +101,20 @@
   function itemsInView(fs, o, p) { return !!(isItemKind(fs.kind) || (T.itemsInView && T.itemsInView(fs, o, p))); }
   // the cards: the dataset's generic list, else the tracker's own key
   function cards() { return D ? (D.cards || D[T.cards_key || TB.cards_key] || []) : []; }
-  // the tab a card opens on: its major changes, or the minor ones when it has no major change
-  function defaultTab(p) { return p && p.lines.some(function (l) { return sevOf(l) === "major"; }) ? "major" : "minor"; }
+  // the tab a card opens on: major when it has major lines. When the filters leave none of its major lines in view but do show minor ones
+  // (the hold view lists the minor changes held by default), it opens on minor, so the open tab is never "0 shown" beside a row that counts lines (Baird 2026-12-23)
+  function defaultTab(p) {
+    if (!p) return "minor";
+    var q = FS.q.trim().toLowerCase(), has = {}, seen = {};
+    p.lines.forEach(function (l) { has[sevOf(l)] = 1; if (match(l, p, FS, null, q)) seen[sevOf(l)] = 1; });
+    // under "hide done" a card whose changes are all decided stays listed only for its open items: it opens on them, not on an empty tab
+    if (hideDoneOn() && p.lines.length && !p.lines.some(isOpen) && openItems(p)) return "items";
+    if (!seen.major && seen.minor) return "minor";
+    return has.major ? "major" : "minor";
+  }
+  // "hide done" is at work: the switch is on and the decision filter is not asking for decided lines. With accept, hold, reject or suggest picked,
+  // the switch would list cards whose lines it then hides, so the filter wins and the switch waits (its saved setting is untouched; Baird 2026-12-23)
+  function hideDoneOn() { return !!S.hideDone && !(FS.decision && FS.decision !== "undecided"); }
   function esc(s) {
     return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
       return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c];
@@ -125,6 +137,11 @@
       last = m.index + m[0].length;
     }
     return out + localText(t.slice(last));
+  }
+  // the label over a note about one source: the address as written, a link, never in the capitals of the other labels (Baird 2026-12-24)
+  function sourceLabel(u) {
+    if (!/^https?:\/\//i.test(u || "")) return '<span class="k">' + esc(u) + "</span>";
+    return '<span class="k src"><a href="' + esc(u) + '" target="_blank" rel="noopener">' + esc(u) + "</a></span>";
   }
   function isItemKind(k) { return ITEM_KINDS.indexOf(k) >= 0; }
   function blankv(v) { return v == null || String(v).trim() === ""; }
@@ -268,15 +285,20 @@
       if (m || i === S.pin) S.visible.push(i);
     });
     S.countText = nl + " " + (nl === 1 ? W.line : W.lines) + (ni ? " + " + plural(ni, "item") : "") +
-      " on " + S.visible.length + " " + (S.visible.length === 1 ? W.card : W.cards);
-    if (S.visible.indexOf(S.pipe) < 0 || (S.hideDone && queueHides(S.pipe))) {
+      " on " + (function (n) { return n + " " + (n === 1 ? W.card : W.cards); })(T.cardsInView ? T.cardsInView() : S.visible.length);
+    if (S.visible.indexOf(S.pipe) < 0 || (hideDoneOn() && queueHides(S.pipe))) {
       var keepIn = S.visible.filter(function (i) { return !queueHides(i); });
       // the next card after the one just finished, else the first; none left shows the all-done note
       var after = keepIn.filter(function (i) { return i > S.pipe; });
       // T.emptyOpen(): the tracker's open queue tab was picked and lists nothing, so no card shows, never one from another tab
-      S.pipe = after.length ? after[0] : keepIn.length ? keepIn[0] : S.hideDone || (T.emptyOpen && T.emptyOpen()) ? -1 : S.visible.length ? S.visible[0] : -1;
+      S.pipe = after.length ? after[0] : keepIn.length ? keepIn[0] : hideDoneOn() || (T.emptyOpen && T.emptyOpen()) ? -1 : S.visible.length ? S.visible[0] : -1;
     }
     if (all[S.pipe] !== sel) { S.line = -1; S.tab = defaultTab(all[S.pipe]); S.igOpen = {}; }
+    else if (sel && (S.tab === "major" || S.tab === "minor")) {
+      // the same card under new filters: a tab the filters emptied gives way to the one they fill
+      var fq = FS.q.trim().toLowerCase();
+      if (!sel.lines.some(function (l) { return sevOf(l) === S.tab && match(l, sel, FS, null, fq); })) S.tab = defaultTab(sel);
+    }
     renderChips();
     renderActive();
     renderProgress();
@@ -335,7 +357,14 @@
   // everyone with a live decision in this dataset
   function fillBy() {
     var seen = {}, s = $("f-by");
-    LINES.concat(ITEMS).forEach(function (o) { if (o.reviewed && o.decided_by) seen[o.decided_by] = (seen[o.decided_by] || 0) + 1; });
+    // each name counts what picking it lists: its decisions under the other filters. Picking a name leaves the undecided view (f-by onchange), so that filter is not applied here
+    var q = FS.q.trim().toLowerCase(), fs = {};
+    Object.keys(FS).forEach(function (k) { fs[k] = FS[k]; });
+    fs.by = ""; if (fs.decision === "undecided") fs.decision = "";
+    LINES.concat(ITEMS).forEach(function (o) { if (o.reviewed && o.decided_by && !(o.decided_by in seen)) seen[o.decided_by] = 0; });
+    cards().forEach(function (p) {
+      p.lines.concat(p.items).forEach(function (o) { if (o.reviewed && o.decided_by && match(o, p, fs, null, q)) seen[o.decided_by]++; });
+    });
     if (FS.by && !seen[FS.by]) seen[FS.by] = 0;
     s.innerHTML = '<option value="">anyone</option>' + Object.keys(seen).sort().map(function (k) {
       return '<option value="' + esc(k) + '">' + esc(k) + " (" + seen[k] + ")</option>";
@@ -344,6 +373,13 @@
     fitSelect(s);
   }
   function renderChips() {
+    var hd = $("hide-done"), hdL = hd && hd.closest && hd.closest("label");
+    if (hdL) {
+      var waits = !!S.hideDone && !hideDoneOn();
+      if (hdL.classList) hdL.classList.toggle("waits", waits);
+      if (waits) hdL.setAttribute("data-tip", "hide done is waiting: the decision filter is listing decided " + W.lines + ", so they are shown. Set decision to undecided or any to use it");
+      else hdL.removeAttribute("data-tip");
+    }
     if (T.renderChips) T.renderChips();
     fillBy();
     facetSelect("f-decision", "decision", DEC, {});
@@ -468,12 +504,14 @@
     var t = p.items.length;
     return p._ni < t ? p._ni + " of " + t + " items" : t + " item" + (t === 1 ? "" : "s");
   }
-  // a card is done when it has decidable lines, none is left to decide, and no item to call is still open (uncounted lines and information-only items do not count);
+  // a card is done when it has lines to decide or items to call, no line is left to decide, and no item to call is still open (uncounted lines and information-only items do not count);
   // "hide done" drops it from the left pane (the open card stays so it does not vanish under the reviewer). An open question keeps the card listed (Baird 2026-12-14)
   // T.cardDone(p): the tracker's own answer for a card it shapes differently (LNG's duplicates cards hold only items); null leaves the core's rule
   function cardDone(p) {
     if (T.cardDone) { var d = T.cardDone(p); if (d != null) return d; }
-    return p.lines.length > 0 && !p.lines.some(isOpen) && !(p.items || []).some(function (it) { return !INFO_KINDS[it.kind] && isOpenItem(it); });
+    // a card of items only (a watch card) is done once each has its call: it used to stay listed under "hide done" and open empty (Baird 2026-12-23)
+    var calls = (p.items || []).filter(function (it) { return !INFO_KINDS[it.kind]; });
+    return p.lines.length + calls.length > 0 && !p.lines.some(isOpen) && !calls.some(isOpenItem);
   }
   // "hide with items" drops every card that carries items to call (information-only items do not count)
   function cardHasItems(p) {
@@ -485,8 +523,10 @@
     if (!p) return false;
     if (T.queueShows && !T.queueShows(p)) return true;      // even the open card: a tab with nothing in it lists nothing
     // a done card leaves even when open (unless pinned by the "all" tab); "hide done" off is the way to see it. Items-only hiding still spares the open card
-    return (S.hideDone && cardDone(p) && i !== S.pin) || (i !== S.pipe && S.hideItems && cardHasItems(p));
+    return (hideDoneOn() && cardDone(p) && i !== S.pin) || (i !== S.pipe && S.hideItems && cardHasItems(p));
   }
+  // the items of a card still waiting on a call (information-only ones never do): what keeps a card listed under "hide done" once its lines are decided
+  function openItems(p) { return (p.items || []).filter(function (it) { return !INFO_KINDS[it.kind] && isOpenItem(it); }).length; }
   function renderQueue() {
     if (T.renderQueue && T.renderQueue()) return;     // the tracker drew the pane itself (GOGPT checklist view)
     var h = [], all = cards(), prev = null;
@@ -503,7 +543,7 @@
         .map(function (t) { return '<span class="dot ' + t + '" data-tip="' + t + ' confidence" role="img" aria-label="' + t + ' confidence"></span>'; }).join("");
       var ts = p._tsev || {}, parts = SEV.filter(function (s) { return ts[s]; }).map(function (s) { return ts[s] + " " + s; });
       var badge = p._todo ? '<span class="n todo">' + (parts.length ? parts.join(" &middot; ") : p._todo) + " to decide</span>"
-        : (p._n ? '<span class="n">' + p._n + " &middot; done</span>" : (p._ni ? '<span class="n">' + itemCount(p) + "</span>" : '<span class="n"></span>'));
+        : (p._n ? '<span class="n">' + p._n + " &middot; done" + (openItems(p) ? " &middot; " + plural(openItems(p), "item") + " open" : "") + "</span>" : (p._ni ? '<span class="n">' + itemCount(p) + "</span>" : '<span class="n"></span>'));
       if (p._ni && p._todo) badge = '<span class="n">' + itemCount(p) + " &middot; </span>" + badge;
       var inner = T.queueRow ? T.queueRow(p, i, {badge: badge, dots: dd}) :
         '<div class="pname">' + esc(p.name || "(no name)") + '</div><div class="pmeta"><span>' + esc(p.pid) +
@@ -524,7 +564,7 @@
     if (S.line >= 0 && LINES[S.line] && S.tab !== sevOf(LINES[S.line])) S.tab = sevOf(LINES[S.line]);
     // T.beforeSelect: the tracker may switch its queue tab to the one holding this card (true when it did)
     var tabMoved = T.beforeSelect ? T.beforeSelect(cards()[i]) : false;
-    if (S.hideDone || S.hideItems || tabMoved || T.queueShows) renderQueue();     // the card just left can drop out of the list now that it is no longer open
+    if (hideDoneOn() || S.hideItems || tabMoved || T.queueShows) renderQueue();     // the card just left can drop out of the list now that it is no longer open
     var prev = $("pipes").querySelector("li.sel");
     if (prev) prev.classList.remove("sel");
     var li = $("pipes").querySelector('li[data-i="' + i + '"]');
@@ -719,13 +759,13 @@
     if (l.notes) d.push('<div class="dtxt"><span class="k">researcher notes</span>' + linkText(l.notes) + "</div>");
     var vs = l.verifications || {};
     Object.keys(vs).forEach(function (u) {
-      if (vs[u] && vs[u].note) d.push('<div class="dtxt"><span class="k">' + esc(u) + ":</span> " + esc(vs[u].note) + "</div>");
+      if (vs[u] && vs[u].note) d.push('<div class="dtxt">' + sourceLabel(u) + esc(vs[u].note) + "</div>");
     });
     if (T.hideRecord) return '<details data-more><summary>notes</summary>' + d.join("") + "</details>";   // a tracker whose reviewers do not need the record line
     var misc = ["batch " + dirLabel(l.dir), "default " + (l.default || "hold"), "record " + (l.record_id || "?")];
     if (l.source_language && l.source_language !== "en") misc.push("source language " + l.source_language);
     if (l.lane) misc.push("lane " + l.lane);
-    d.push('<div class="dtxt"><span class="k">record:</span> ' + esc(misc.join(" · ")) + "</div>");
+    d.push('<div class="dtxt"><span class="k">record:</span>' + esc(misc.join(" · ")) + "</div>");
     return '<details data-more><summary>notes &amp; record</summary>' + d.join("") + "</details>";
   }
   // The calls a line offers: [[decision, label, tip], ...] plus whether the suggest form is on.
@@ -810,7 +850,7 @@
     }
     var d = [];
     if (folded) { d.push('<div class="dtxt"><span class="k">researcher notes</span>' + linkText(notes) + "</div>"); used.notes = 1; }
-    if (!T.hideRecord) d.push('<div class="dtxt"><span class="k">record:</span> ' + esc("batch " + dirLabel(it.dir) + " \u00b7 record " + (it.record_id || "?")) + "</div>");
+    if (!T.hideRecord) d.push('<div class="dtxt"><span class="k">record:</span>' + esc("batch " + dirLabel(it.dir) + " \u00b7 record " + (it.record_id || "?")) + "</div>");
     if (d.length) h += '<details data-more><summary>' + (folded ? (T.hideRecord ? "notes" : "notes &amp; record") : "record") + "</summary>" + d.join("") + "</details>";
     return {html: h, used: used};
   }
@@ -869,7 +909,7 @@
   function isOpenItem(it) { return !(it.call && it.reviewed); }
   // "hide done" works inside the open card too: a decided line or called item is left out, so the card shows only what is still waiting on a call.
   // Not on the everything tab, not on a card pinned by "show all" / "show them", and a line decided on this card stays until the card is left (S.stay), so its undo is in reach.
-  function hidesDone() { return !!S.hideDone && S.pin !== S.pipe; }
+  function hidesDone() { return hideDoneOn() && S.pin !== S.pipe; }
   function doneLine(l) { return !isOpen(l) && !S.stay[l.key]; }
   function doneItem(it) { return !isOpenItem(it) && !S.stay[it.key]; }
   function doneNote(n) {
@@ -934,7 +974,7 @@
   function renderCard() {
     var card = $("card");
     if (S.panel && T.cardPanel) { card.innerHTML = T.cardPanel(S.panel); S.shown = []; return; }
-    if (S.pipe < 0) { card.innerHTML = '<div class="empty">' + (T.emptyNote && T.emptyNote() || (S.visible.length && S.hideDone ? "Every " + W.card + " in view is done. Turn off \u201chide done\u201d to see them." : "Nothing matches the filters.")) + "</div>"; S.shown = []; return; }
+    if (S.pipe < 0) { card.innerHTML = '<div class="empty">' + (T.emptyNote && T.emptyNote() || (S.visible.length && hideDoneOn() ? "Every " + W.card + " in view is done. Turn off \u201chide done\u201d to see them." : "Nothing matches the filters.")) + "</div>"; S.shown = []; return; }
     var p = cards()[S.pipe], q = FS.q.trim().toLowerCase();
     var ctx = (T.cardContext ? T.cardContext(p) : [tierSummary(p)])
       .filter(Boolean).map(function (x) { return "<span>" + x + "</span>"; }).join("");
@@ -1068,10 +1108,16 @@
     if (T.firstRef) { var x = T.firstRef(l); if (x != null) return x; }
     return asList(l.proposed_refs)[0] || asList(l.current_ref)[0] || "";
   }
+  // window.open from inside an artifact can leave a blocked tab; a clicked link opens normally
+  function openUrl(u) {
+    var a = document.createElement("a");
+    a.href = u; a.target = "_blank"; a.rel = "noopener";
+    document.body.appendChild(a); a.click(); a.remove();
+  }
   function openFirstRef() {
     var l = LINES[S.line], u = firstRef(l);
     if (u && T.openRef && T.openRef(u, l)) return;      // the tracker opens it its own way (pipelines: a route map, Store.open)
-    if (u) window.open(u, "_blank", "noopener"); else toast("this " + W.line + " has no link to open");
+    if (u) openUrl(u); else toast("this " + W.line + " has no link to open");
   }
   function notYet() { toast(NOT_YET); }
   function setStat(i, text, failed) {
@@ -1396,16 +1442,17 @@
     j: function () { stepLine(1); }, k: function () { stepLine(-1); },
     J: function () { stepPipe(1); }, K: function () { stepLine(-1, true); },
     o: openFirstRef,
-    d: function () {
-      var l = S.line >= 0 && $("line-" + S.line), m = l && l.querySelector("details[data-more]");
-      if (m) m.open = !m.open;
-    },
+    n: toggleNotes,
     a: function () { decideCurrent("accept", true); }, h: function () { decideCurrent("hold", true); },
     r: function () { decideCurrent("reject", true); }, s: suggestKey, u: undoCurrent, U: undoLast,
     "/": function (e) { e.preventDefault(); $("f-q").focus(); $("f-q").select(); },
     i: toggleItemsTab,
     "?": showHelp
   };
+  function toggleNotes() {
+    var l = S.line >= 0 && $("line-" + S.line), m = l && l.querySelector("details[data-more]");
+    if (m) m.open = !m.open;
+  }
   function toggleItemsTab() {
     if (S.pipe < 0) return;
     S.tab = S.tab === "items" ? defaultTab(cards()[S.pipe]) : "items";
@@ -1419,7 +1466,7 @@
                 ["a / h / r", "accept / hold / reject the " + wl + "; saved at once, then on to the next open " + wl],
                 ["s", "suggest a different value: an inline form on the " + wl + " (value + note; enter saves, esc cancels)"],
                 ["i", "switch the card between " + W.lines + " and items; calls save on change"],
-                ["u", "undo: the " + wl + " goes back to undecided"], ["U", "undo the last save (a call, a pair, a bulk call), one save per press, as far back as this session goes"], ["o", "open the " + wl + "'s first source link (new tab)"], ["d", "show / hide the " + wl + "'s notes"],
+                ["u", "undo: the " + wl + " goes back to undecided"], ["U", "undo the last save (a call, a pair, a bulk call), one save per press, as far back as this session goes"], ["o", "open the " + wl + "'s first source link (new tab)"], ["n", "show / hide the " + wl + "'s notes"],
                 ["/", "search"], ["?", "this help"]];
     if (typeof T.help === "function") return T.help(rows) || rows;
     return T.help || rows;
@@ -1786,7 +1833,14 @@
     ROUTING = true;
     try {
       var hash = curHash();
-      if (!RESTORED) { RESTORED = true; if (!/^#\/./.test(hash) && /^#\//.test(savedRoute())) hash = savedRoute(); }
+      // own: this browser's saved view coming back on load (from storage, or an address that matches it), not a link someone followed
+      var own = false;
+      if (!RESTORED) {
+        RESTORED = true;
+        var kept = savedRoute();
+        if (!/^#\/./.test(hash) && /^#\//.test(kept)) hash = kept;
+        own = !!kept && hash === kept;
+      }
       var m = /^#\/([^?]*)(?:\?(.*))?$/.exec(hash), pid = "";
       FS = defaults();
       if (m) {
@@ -1809,6 +1863,9 @@
       if (pid) cards().forEach(function (p, i) { if (p.pid === pid) pi = i; });
       S.pipe = pi;
       refilter(true);
+      if (pi >= 0 && own && S.visible.indexOf(pi) < 0) {      // the saved card no longer passes the saved filters (a rebuild changed it): the filters stay, the card goes
+        pi = -1; S.pipe = -1; refilter(true);
+      }
       if (pi >= 0 && S.visible.indexOf(pi) < 0) {      // a link to a card the filters would hide
         FS = defaults(); FS.decision = "";
         syncControls(); S.pin = pi; refilter(true);
@@ -2126,14 +2183,14 @@
     get REMOTE() { return REMOTE; }, applyRemote: applyRemote, busy: busy, rerender: rerender,
     get KIND_LABEL() { return KIND_LABEL; }, get CALL_LABEL() { return CALL_LABEL; }, get SEV_LABEL() { return SEV_LABEL; },
     NOT_YET: NOT_YET, cards: cards,
-    $: $, esc: esc, linkText: linkText, leadOf: leadOf, chip: chip, tipAttrs: tipAttrs, urlLink: urlLink, asList: asList, vmark: vmark, shortLink: shortLink, shortUrl: shortUrl,
+    $: $, esc: esc, linkText: linkText, sourceLabel: sourceLabel, leadOf: leadOf, chip: chip, tipAttrs: tipAttrs, urlLink: urlLink, asList: asList, vmark: vmark, shortLink: shortLink, shortUrl: shortUrl,
     tag: tag, copyBtn: copyBtn, newvHtml: newvHtml, valueRow: valueRow, valueRows: valueRows, refRow: refRow, pairTable: pairTable, sourcesTable: sourcesTable, tierChip: tierChip, sevChip: sevChip,
     tierSummary: tierSummary, cur: cur, tierOf: tierOf, sevOf: sevOf, dstate: dstate, blankv: blankv, sameVal: sameVal, dirLabel: dirLabel, timeOf: timeOf, et: et,
-    toast: toast, banner: banner, copyText: copyText, refilter: refilter, changed: changed, renderQueue: renderQueue, renderCard: renderCard,
+    toast: toast, banner: banner, openUrl: openUrl, copyText: copyText, refilter: refilter, changed: changed, renderQueue: renderQueue, renderCard: renderCard,
     renderActive: renderActive, syncControls: syncControls, setLine: setLine, selectPipe: selectPipe, writeRoute: writeRoute, applyRoute: applyRoute,
     applySaved: applySaved, notYet: notYet, facetSelect: facetSelect, fitSelect: fitSelect, facetCounts: facetCounts, match: match, uniq: uniq, defaults: defaults,
     isItemKind: isItemKind, itemsInView: itemsInView, kindLabel: kindLabel, callText: callText, itemHead: itemHead, plural: plural,
-    settled: settled, grayed: grayed, counted: counted, isOpen: isOpen, queueHides: queueHides, cardDone: cardDone, defaultTab: defaultTab, decisionText: decisionText, pipeMatches: pipeMatches,
+    settled: settled, grayed: grayed, counted: counted, isOpen: isOpen, queueHides: queueHides, cardDone: cardDone, hideDoneOn: hideDoneOn, openItems: openItems, defaultTab: defaultTab, decisionText: decisionText, pipeMatches: pipeMatches,
     save: save, undoCurrent: undoCurrent, undoLast: undoLast, commit: commit, only: only, filterOnly: filterOnly, showBulkFiltered: showBulkFiltered, lineName: lineName, noteOf: noteOf, noteBox: noteBox, dropNoteSave: dropNoteSave, setStat: setStat,
     nextUndecided: nextUndecided, decideCurrent: decideCurrent, lineActions: lineActions, routeHash: routeHash, openSuggest: openSuggest, reload: function (data) { reload(data); },
     get STICKY() { return STICKY; }, setSticky: function (msg) { STICKY = msg || ""; banner(); }

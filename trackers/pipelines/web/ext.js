@@ -123,7 +123,7 @@
   }
 
   window.ReviewApp.define(function (A) {
-    var $ = A.$, esc = A.esc, chip = A.chip, tipAttrs = A.tipAttrs, blankv = A.blankv, sameVal = A.sameVal, cur = A.cur, S = A.S;
+    var $ = A.$, esc = A.esc, linkText = A.linkText, chip = A.chip, tipAttrs = A.tipAttrs, blankv = A.blankv, sameVal = A.sameVal, cur = A.cur, S = A.S;
     var timeOf = A.timeOf, tierOf = A.tierOf, tag = A.tag, copyBtn = A.copyBtn, shortLink = A.shortLink, urlLink = A.urlLink, pairTable = A.pairTable;
     function FS() { return A.FS; }
     function D() { return A.D; }
@@ -339,7 +339,7 @@
         return '<label class="check' + (LIQUIDS.indexOf(k) >= 0 ? " fsub" : "") + '"' + tipAttrs(FUEL_TIP[k]) + '><input type="checkbox" ' + attrs + "> " + FUEL_LABEL[k] + " (" + count + ")</label>";
       }
       var some = LIQUIDS.filter(on).length;
-      box.innerHTML = '<details class="cdrop fdrop"' + (open ? " open" : "") + '><summary>fuel</summary><div class="cmenu">' +
+      box.innerHTML = '<details class="cdrop fdrop"' + (open ? " open" : "") + '><summary>fuel</summary><div class="cmenu"><button type="button" class="ctoggle">' + (FUELS.every(on) ? "deselect all" : "select all") + "</button>" +
         FUELS.map(function (k) {
           return (k === LIQUIDS[0] ? row("oil", 'class="fall"' + (some === LIQUIDS.length ? " checked" : ""), liquid) : "") +
             row(k, 'value="' + k + '"' + (on(k) ? " checked" : ""), c[k]);
@@ -381,7 +381,7 @@
       var all = A.cards(), c = {suggestions: {n: 0, open: 0}, new: {n: 0, open: 0}}, sub = {rows: {n: 0, open: 0}, leads: {n: 0, open: 0}};
       S.visible.forEach(function (i) {
         var p = all[i], done = A.cardDone(p), t = c[qtabOf(p)];
-        if (S.hideDone && done && i !== S.pin) return;
+        if (A.hideDoneOn() && done && i !== S.pin) return;
         t.n++;
         if (!done) t.open++;
         if (qtabOf(p) === "new") { var u = sub[newSubOf(p)]; u.n++; if (!done) u.open++; }
@@ -579,7 +579,7 @@
       // a route GEM already maps: the one it has and the candidate side by side (plan step 3)
       var map = !g.candidate || !window.ReviewGeo ? "" : pair ? window.ReviewGeo.pairSlot(l.key, g, {currentLabel: "now (routes repo)"})
         : window.ReviewGeo.mapSlot(l.key, g, {show: "candidate", label: "proposed"});
-      var warn = l.route_disagree ? '<div class="dtxt warn-txt"><span class="k">route and sheet disagree:</span> ' + esc(l.route_disagree) + "</div>" : "";
+      var warn = l.route_disagree ? '<div class="dtxt warn-txt"><span class="k">route and sheet disagree:</span>' + esc(l.route_disagree) + "</div>" : "";
       var foot = routeAdded(l) ? addedText(l) + "; the sheet's route columns say mapped." : pair ? "accepting records approval for the §8 apply with --replace; it writes no cell." : "accepting records approval for the §8 apply; it writes no cell.";
       return map + warn + '<div class="chg">' + rows.join("") + '</div><div class="faint" style="margin-top:4px">' + esc(foot) + "</div>";
     }
@@ -607,25 +607,29 @@
       if (G && G.controlPointTable) h += G.controlPointTable(pv.control_points || []);
       return h;
     }
+    // the dormancy shorthand in words; "" when no quiet period applies (scripts/clean_notes.py quiet_period says the same)
+    function quietPeriod(rule) {
+      rule = String(rule || "").trim();
+      var m = /^(\d)\s*y\w*\s*->\s*(shelved|cancelled)/.exec(rule);
+      if (m) return "No news for " + ({2: "two", 4: "four"}[m[1]] || m[1]) + " years, so treated as " + m[2] + ".";
+      return rule.indexOf(" ") < 0 || /^(none|no|n\/?a|not applicable|not met|not a dormancy case)\b/i.test(rule) ? "" : rule;
+    }
     function detailsHtml(l) {
       var d = [];
       if (l.provenance) d.push(provenanceHtml(l.provenance));
-      if (l.notes) d.push('<div class="dtxt"><span class="k">researcher notes:</span> ' + esc(l.notes) + "</div>");
+      if (l.notes) d.push('<div class="dtxt"><span class="k">researcher notes</span>' + linkText(l.notes) + "</div>");
       (l.verifications || []).forEach(function (v) {
-        if (v.note) d.push('<div class="dtxt"><span class="k">' + esc(v.url) + ":</span> " + esc(v.note) + "</div>");
+        if (v.note) d.push('<div class="dtxt">' + A.sourceLabel(v.url) + linkText(v.note) + "</div>");
       });
       (l.covers || []).forEach(function (c) {
-        if (c.notes) d.push('<div class="dtxt"><span class="k">researcher notes (' + esc(c.ref_col || "refs") + " record):</span> " + esc(c.notes) + "</div>");
+        if (c.notes && c.notes !== l.notes) d.push('<div class="dtxt"><span class="k">notes on the sources</span>' + linkText(c.notes) + "</div>");
         (c.verifications || []).forEach(function (v) {
-          d.push('<div class="dtxt"><span class="k">' + esc(v.url) + " (" + esc(c.ref_col || "refs") + " record):</span> " + esc(v.note) + "</div>");
+          d.push('<div class="dtxt">' + A.sourceLabel(v.url) + linkText(v.note) + "</div>");
         });
       });
-      if (l.staleness_rule) d.push('<div class="dtxt"><span class="k">staleness rule:</span> ' + esc(l.staleness_rule) + "</div>");
-      (l.covers || []).forEach(function (c) {
-        d.push('<div class="dtxt"><span class="k">also decides:</span> the refs-leg record for ' + esc(c.ref_col || "Status [ref]") + " (" +
-          esc(A.KIND_LABEL[c.kind] || c.kind) + " · " + esc(c.class_out || "?") + (c.dir !== l.dir ? " · " + esc(origDir(c.dir)) : "") +
-          (c.tier && c.tier !== l.tier ? " · its confidence " + esc(c.tier) : "") + "); its refs are in the table</div>");
-      });
+      var quiet = quietPeriod(l.staleness_rule);
+      if (quiet) d.push('<div class="dtxt"><span class="k">how recent the news is</span>' + linkText(quiet) + "</div>");
+      if (!d.length) return "";
       return '<details data-more><summary>' + (l.provenance ? "how this route was made, notes" : "notes") + '</summary>' + d.join("") + "</details>";
     }
     // "major · fill", "major · status, change", "minor · refs only", "minor · re-verified"
@@ -652,7 +656,8 @@
     }
 
     // ---- items ----
-    var BODY = ["recommendation", "action", "detail", "summary", "monitor_reason", "researcher_notes", "staged_note", "staleness_rule", "corridor_desc"];
+    var BODY = ["recommendation", "action", "detail", "summary", "monitor_reason", "researcher_notes", "staged_note", "corridor_desc"];
+    var NOTE_FIELDS = ["researcher_notes", "staged_note"];   // free text laid out in sections (docs/notes_style.md)
     var CONCERN_ISSUE = {existence: "its existence is in doubt", duplicate: "it may duplicate another row",
                          classification: "its classification may be wrong", attribution: "its owner / operator attribution may be wrong",
                          spec: "a spec value (capacity, length, diameter, dates) may be off",
@@ -690,9 +695,19 @@
       var src = null;
       BODY.forEach(function (k) { if (!src && !blankv(it[k]) && typeof it[k] === "string") src = k; });
       if (src) {
-        var t = it[src], cut = t.length > 500;
-        h += '<div class="body">' + esc(cut ? t.slice(0, 500) + "\u2026" : t) + "</div>";
-        if (!cut) used[src] = 1;
+        // a sectioned note opens with its first paragraph; a cut never leaves half a web address, which would become a dead link
+        var t = it[src].trim(), lead = NOTE_FIELDS.indexOf(src) >= 0 ? t.split(/\n\s*\n/)[0] : t;
+        if (lead.length > 500) lead = lead.slice(0, 500).replace(/\s+\S*$/, "") + "\u2026";
+        h += '<div class="body">' + linkText(lead) + "</div>";
+        if (lead === t) used[src] = 1;
+      }
+      // the full notes, with their line breaks and links, instead of a squeezed row under "all fields"
+      var notes = NOTE_FIELDS.filter(function (k) { return !used[k] && typeof it[k] === "string" && !blankv(it[k]); });
+      if (notes.length) {
+        h += '<details data-more><summary>notes</summary>' + notes.map(function (k) {
+          used[k] = 1;
+          return '<div class="dtxt"><span class="k">' + esc(k.replace(/_/g, " ")) + "</span>" + linkText(it[k]) + "</div>";
+        }).join("") + "</details>";
       }
       var cont = it.contested || {};
       Object.keys(cont).forEach(function (c) {
@@ -839,7 +854,7 @@
     var HELP = [["j / k", "next / previous change still to decide (runs on into the next pipeline)"], ["K", "previous change, including ones you just decided"], ["J", "next pipeline"],
                 ["a / h / r", "accept / hold / reject the change; saved at once, then on to the next open change"], ["c", "accept the concern's candidate instead of the proposal (a suggest with that value; the concern is confirmed in the same save)"], ["s", "suggest a different value: inline form on the change (value + note; enter saves, esc cancels); routed to an update worklist by update_seed.py"],
                 ["i", "switch the card between changes and items; calls save on change"],
-                ["u", "undo: the change goes back to undecided"], ["o", "open the change's first ref (new tab)"], ["d", "show / hide the change's details"],
+                ["u", "undo: the change goes back to undecided"], ["o", "open the change's first ref (new tab)"], ["n", "show / hide the change's notes"],
                 ["/", "search"], ["?", "this help"]];
     // "how to": a plain-language page on what the app shows and what each call does; the README holds the detail
     function info(savedWhere) {
@@ -848,7 +863,7 @@
       "Nothing here is in the backend yet. Your job is to say yes or no to each one.</p>" +
       "<h4>what you see</h4>" +
       "<ul>" +
-      "<li><b>Left list:</b> pipelines with something to decide, on two tabs. <b>suggestions</b> holds pipelines already in the sheet (and owner spellings and scope-level items). <b>new</b> holds the pipelines the batch found that the sheet does not have, split into <b>new pipelines</b> (a row written out to add) and <b>leads</b> (discovery leads with no row yet). Click a pipeline to open it. The <b>fuel</b> dropdown picks <b>gas</b> (the Gas tab) or <b>liquid</b> (the Oil/NGL tab: crude, NGL, refined products and other liquids), and the <b>country</b> dropdown picks countries; the boxes at the top show the fuels and countries in view.</li>" +
+      "<li><b>Left list:</b> pipelines with something to decide, on two tabs. <b>suggestions</b> holds pipelines already in the sheet (and owner spellings and scope-level items). <b>new</b> holds the pipelines the batch found that the sheet does not have, split into <b>new pipelines</b> (a row written out to add) and <b>leads</b> (discovery leads with no row yet). Click a pipeline to open it. The <b>fuel</b> dropdown picks <b>gas</b> (the Gas tab) or <b>liquid</b> (the Oil/NGL tab), or any of the groups under it: <b>crude oil</b>, <b>refined products</b>, <b>NGL and LPG</b>, and <b>other liquids</b> (CO2, and anything whose fuel is not recorded or clear from its name). A pipeline that carries two of them is listed under both. The <b>country</b> dropdown picks countries; the boxes at the top show the fuels and countries in view.</li>" +
       "<li><b>Card:</b> that pipeline's proposed <b>changes</b>, one per cell. Each change shows the cell as it is <b>now</b> and the <b>proposed</b> value, " +
       "plus the source links (refs) that back it.</li>" +
       "<li><b>Major / minor:</b> a <b>major change</b> moves a data point: it fills a blank, clears a value the sources do not support, changes a value, " +
@@ -1026,6 +1041,13 @@
         };
         $("f-owners").onchange = function () { FS().owners = this.checked; A.changed(); };
         $("f-contested").onchange = function () { var fs = FS(); fs.contested = this.checked; if (fs.contested) fs.kind = "concern"; A.changed(); };
+        $("f-fuel").onclick = function (e) {
+          if (!e.target.classList.contains("ctoggle")) return;
+          e.stopPropagation();   // the redraw replaces the button, and the click must not then count as one outside the menu
+          var fs = FS();
+          fs.fuel = !fs.fuel.length || FUELS.every(function (k) { return fs.fuel.indexOf(k) >= 0; }) ? [NO_COUNTRY] : [];   // empty = every fuel
+          A.changed();
+        };
         $("f-fuel").onchange = function (e) {
           var fs = FS();
           if (e.target.classList.contains("fall")) Array.prototype.forEach.call(this.querySelectorAll(".fsub input"), function (i) { i.checked = e.target.checked; });

@@ -117,6 +117,7 @@ code { font-family: ui-monospace, Menlo, monospace; font-size: 14px; overflow-wr
 .hide-done input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--muted); transition: transform .15s, background .15s; }
 .hide-done input:checked { background: var(--accent); border-color: var(--accent); }
 .hide-done input:checked::after { transform: translateX(14px); background: var(--panel); }
+.hide-done.waits { opacity: .55; }
 .hide-done input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .pipes { margin: 0; padding: 0; list-style: none; overflow-y: auto; overflow-x: hidden; flex: 1; min-height: 0; }
 .pipes li { min-width: 0; padding: 8px 14px; border-bottom: 1px solid var(--line); cursor: pointer; }
@@ -227,6 +228,7 @@ table.pair .newv { font-size: 15px; padding: 1px 6px; }
 details .dtxt:first-of-type { margin-top: 8px; }
 .dtxt + .dtxt { padding-top: 14px; border-top: 1px solid var(--line); }
 .dtxt .k { display: block; color: var(--ink); font-weight: 700; font-size: 13px; letter-spacing: .04em; text-transform: uppercase; margin-bottom: 3px; }
+.dtxt .k.src { text-transform: none; letter-spacing: 0; font-weight: 600; font-size: 14px; }
 .dtxt a { color: var(--accent); }
 .line .controls { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
 .line .controls button { min-height: 32px; padding: 2px 14px; }

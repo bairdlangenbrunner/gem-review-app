@@ -41,6 +41,9 @@ table.pair td { white-space: pre-wrap; }
 .chip.lead { color: var(--t-new-ink); border-color: var(--t-new-ink); border-style: dashed; cursor: help; }
 /* a new row whose sources were checked and state a value */
 .chip.ready { background: var(--accept); color: #fff; border-color: transparent; font-weight: 600; cursor: help; }
+/* an add with a grid queue as its only source: red, filled, on the card, in the plant list and in the copy list */
+.chip.queueonly { background: var(--t-low); color: var(--t-low-ink); border-color: var(--t-low-ink); font-weight: 600; cursor: help; }
+.queuetag { background: var(--t-low); color: var(--t-low-ink); border: 1px solid var(--t-low-ink); border-radius: 4px; padding: 0 5px; font-size: 12px; font-weight: 600; white-space: nowrap; }
 /* the copy-for-Chrome button in the card head: the plant's accepted changes as a message for Claude in Chrome */
 .bulkbtns button.chrome { color: var(--muted); border-color: transparent; background: none; font-size: 13px; padding: 2px 8px; opacity: .7; }
 .bulkbtns button.chrome:hover { color: var(--accent); border-color: var(--line); opacity: 1; }
@@ -53,6 +56,7 @@ table.pair td { white-space: pre-wrap; }
 /* the header line: what the page covers, as plain text so it does not read as a button */
 .scope .where { color: var(--ink); }
 .scope .nplants { margin-left: 4px; }
+.scope .nplants.nchanges { margin-left: -2px; }   /* with the 6px flex gap this leaves one 4px word space after "plants," */
 /* the location block: two satellite patches with a crosshair, a caption and the imagery credit */
 .loc { margin-top: 10px; }
 .loc .panes { display: flex; gap: 12px; }
@@ -105,6 +109,12 @@ table.pair.units tr.due td { font-weight: 600; background: color-mix(in srgb, va
 .qtabs { margin: 0; padding: 6px 10px 0; flex: 0 0 auto; }
 .qtabs button { font-size: 14px; }
 .qtabs button .n { color: var(--muted); font-weight: 400; }
+/* the plants heading above the list, with the batch copy at its right */
+.qhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: 0 0 auto; padding: 4px 8px 2px 14px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.qhead[hidden] { display: none; }
+.qhead .n { font-weight: 400; letter-spacing: 0; }
+.qhead .runbtn { font-size: 13px; font-weight: 400; letter-spacing: 0; text-transform: none; white-space: nowrap; color: var(--muted); background: none; border-color: transparent; padding: 2px 8px; min-height: 28px; }
+.qhead .runbtn:hover { color: var(--accent); border-color: var(--line); }
 /* the new tab's sub-tabs: new plants and units | leads and questions */
 .qsubs { padding-top: 4px; }
 .qsubs[hidden] { display: none; }
@@ -123,3 +133,18 @@ table.pair.units tr.due td { font-weight: 600; background: color-mix(in srgb, va
 /* the link in a card head to the status questions on the items tab: a filled button so the researcher sees it (2026-12-11) */
 .card .cnote a.qbtn { display: inline-block; padding: 3px 10px; border-radius: 6px; background: var(--t-cont); color: var(--t-cont-ink); text-decoration: none; border: 1px solid var(--t-cont-ink); }
 .card .cnote a.qbtn:hover { filter: brightness(0.95); }
+/* copy run for Chrome: the size buttons and the list of changes to read before copying */
+dialog[data-kind="run"] { max-width: 760px; max-height: 88vh; overflow: auto; line-height: 1.45; }
+.runsizes { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; }
+.runsizes button { min-height: 0; padding: 3px 12px; }
+.runsizes button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.runprac { display: block; margin: 8px 0; }
+.runwarn { color: var(--warn); }
+.runfresh { color: var(--warn); font-weight: normal; font-size: 0.9em; }
+#run-err:empty { display: none; }
+.runlist { padding-left: 24px; }
+.runlist > li { margin: 10px 0; }
+.runlist ul { padding-left: 16px; }
+.runlist li li { margin: 6px 0; }
+.runval, .runlist details div { white-space: pre-line; overflow-wrap: anywhere; }
+dialog[data-kind="run"] .actions { position: sticky; bottom: -20px; background: var(--panel); padding: 10px 0; }
