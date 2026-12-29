@@ -24,9 +24,10 @@ from review_core.server import Refusal
 from review_core.store import Invalid
 
 LINE_KINDS = ("ref", "fill", "status", "oo", "route", "new_row")
-ITEM_KINDS = ("concern", "routeqc", "route_suggestion", "monitor", "flag", "escalation",
+ITEM_KINDS = ("dedupe", "concern", "routeqc", "route_suggestion", "monitor", "flag", "escalation",
               "unresolved", "confirmed", "other")
 CONCERN_CALLS = ("confirmed", "dismissed", "needs_research")
+DEDUPE_CALLS = ("accept", "hold", "reject")
 OTHER_CALLS = ("noted", "todo", "dismissed")
 SYNC_REVIEWER = "backend sync"
 MACHINE_REVIEWERS = {"backend sync", "push", "apply_route_candidates"}
@@ -399,7 +400,7 @@ CONFIG = TrackerConfig(
     cards_key="pipelines",
     line_kinds=LINE_KINDS,
     item_kinds=ITEM_KINDS,
-    item_calls={"concern": CONCERN_CALLS},
+    item_calls={"dedupe": DEDUPE_CALLS, "concern": CONCERN_CALLS},
     other_calls=OTHER_CALLS,
     machine_reviewers=set(MACHINE_REVIEWERS),
     info_kinds=set(INFO_KINDS),

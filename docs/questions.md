@@ -29,7 +29,7 @@ Rules for the four parts:
 - **question**: one sentence, ends with a question mark, under about 120 characters, specific to this record ("Is the 430 MW combined cycle unit still planned?", not "does this plant or unit exist?"). The generic concern-type heading becomes the chip's tooltip.
 - **found**: one to three sentences saying what the sources say. Dates and capacities in full. Each source named by what it is. No reasoning about process, no "I could not reach the docket" (that goes in the notes).
 - **suggest**: one or two sentences, an instruction the reviewer can act on: leave as is, change X to Y, merge with Z, ask the PM, cancel. Never "the reviewer should decide".
-- **notes**: everything else the agent wants to say, folded under a `notes` dropdown like a line's "notes & record" dropdown. Links the note names stay clickable there.
+- **notes**: everything else the agent wants to say, folded under a `notes` dropdown like a line's notes. Links the note names stay clickable there.
 
 ## Pipeline changes (gogpt-researcher)
 

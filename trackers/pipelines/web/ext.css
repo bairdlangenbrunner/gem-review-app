@@ -12,9 +12,9 @@ table.pair tr.rival.done .newv.c-rival { opacity: .5; text-decoration: line-thro
 dialog[data-kind="geo"] { max-width: 600px; }
 dialog[data-kind="geo"] svg { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; color: var(--accent); }
 dialog[data-kind="geo"] pre { max-height: 180px; overflow: auto; font-size: 12px; white-space: pre-wrap; }
-/* fuel: its own tint (amber) so it reads apart from the blue country control */
-.fdrop summary, .scope .fbox { background: color-mix(in srgb, #d98a00 18%, var(--panel)); border-color: #d98a00; color: var(--ink); }
-.fdrop summary:hover { border-color: #d98a00; }
+/* fuel: neutral like the other scope controls (yellow means medium confidence) */
+.fdrop summary, .scope .fbox { background: var(--panel); border-color: var(--rule); color: var(--ink); }
+.fdrop summary:hover { border-color: var(--ink); }
 .fdrop .fsub { margin-left: 20px; }   /* the liquid groups, indented under "liquid" */
 /* fuel and country sit side by side like country and state on the gogpt page: the divider goes after the pair */
 #f-fuel:has(+ #f-country:not([hidden])) { border-right: 0; padding-right: 0; }
@@ -37,3 +37,16 @@ dialog[data-kind="geo"] pre { max-height: 180px; overflow: auto; font-size: 12px
   font-weight: 600; color: var(--ink); text-decoration: underline dotted; text-underline-offset: 3px; }
 .card h2 a.only:hover, .card h2 a.only:active { background: none; border: 0; color: var(--accent); text-decoration-style: solid; }
 .card h2 a.only.hseg { font-weight: 400; color: var(--muted); margin-left: 10px; }
+/* the duplicates tab (as on the LNG page): the rows side by side, then one decision per row */
+table.dupcmp { table-layout: auto; font-size: 15px; }
+table.dupcmp th { text-align: left; font-weight: 600; padding: 4px 8px; }
+table.dupcmp th, table.dupcmp td { overflow-wrap: normal; word-break: normal; }
+table.dupcmp td:first-child { width: auto; color: inherit; white-space: nowrap; }
+table.dupcmp tr.drop td { background: color-mix(in srgb, var(--warn, #b8860b) 10%, transparent); }
+.dupscroll { overflow-x: auto; }
+.dupscroll table.dupcmp { min-width: 680px; }
+.dupfolds table.dupcmp td:nth-child(2) { overflow-wrap: anywhere; }
+.dupintro .dupscroll { margin-top: 10px; }
+.dupsame { color: var(--muted); font-size: 14px; margin: 4px 0 6px; }
+.dupfolds { display: flex; flex-wrap: wrap; gap: 2px 18px; margin-top: 4px; }
+.dupfolds details[open] { flex-basis: 100%; }

@@ -15,7 +15,8 @@
     });
     return out;
   }
-  // a suggest replaces a cell value: not on a new row, a ref line or a ref-only line
+  // Past suggestions only: the suggest button went on 2026-12-28, but a logged one still shows, is pushed and can be put back by "undo last".
+  // A suggest replaces a cell value: not on a new row, a ref line or a ref-only line
   function suggestable(l) { return VALUE_KINDS.indexOf(l.kind) >= 0 && (l.flags || []).indexOf("ref_only") < 0; }
 
   // ---- the single-file page's store: the same suggest rules as trackers/lng/config.py ----
@@ -155,8 +156,8 @@
     // ---- chips ----
     // the only flag chips on a card: whether the sheet already holds the line (the confidence chip and "derived" come with it)
     var FLAG_TEXT = {
-      in_backend: ["in the backend", "the sheet already holds this value and its links"],
-      value_in_backend: ["value in the backend", "the sheet holds this value, but not every proposed link"]
+      in_backend: ["in the sheet", "the sheet already holds this value and its links"],
+      value_in_backend: ["value in the sheet", "the sheet holds this value, but not every proposed link"]
     };
     // only worth saying once a person has decided the two sides differently
     function pairSplit(l) {
@@ -174,9 +175,9 @@
     }
 
     // ---- line body ----
-    // the same marks the other trackers' links carry (app.js vmark): ✓ when the gate fetched the page and found this vessel's value on it,
+    // the same marks the other trackers' links carry (app.js vmark): none when the gate fetched the page and found this vessel's value on it,
     // ✗ when a check failed, "unchecked" when nothing was recorded. A "(URL log)" verdict is the research step's own log of the page,
-    // kept per link and not tied to this cell's value, so it gets a neutral "page read" chip, never the ✓. The raw verdict is in the tooltip.
+    // kept per link and not tied to this cell's value, so it gets a neutral "page read" chip. The raw verdict is in the tooltip.
     function verdictChip(r) {
       var v = r.verdict;
       if (v && typeof v === "object") v = v.status || v.reason || "";
@@ -188,7 +189,7 @@
         return chip("✗ " + what, "bad", (what === "load" ? "the page did not load or its source is banned" : "the page loaded but does not state the proposed value for this vessel") + raw);
       }
       if (log) return chip("page read", "", "the research step logged this page as read, but no check tied it to this vessel's value: open it before accepting" + raw);
-      if (/^(PASS|OK|verified|✓)/i.test(v)) return chip("✓", "ok", "link checks:\n✓ loads: the page fetched and its text is readable\n✓ states value: the proposed value for this vessel is on the page" + raw);
+      if (/^(PASS|OK|verified|✓)/i.test(v)) return "";   // passed: no mark
       return chip("unchecked", "", "the check did not say pass or fail" + raw);
     }
     function row(field, was, now, tag) {
@@ -199,43 +200,49 @@
       if (same) { nowH = esc(now); t = ""; }
       else if (blankv(now)) { nowH = '<span class="newv c-' + A.tierOf(l) + '">(clear)</span>'; t = "clear"; }
       else { t = blankv(was) ? "fill" : "change"; nowH = A.newvHtml(was, now, "c-" + A.tierOf(l)) + A.copyBtn(now); }
-      return row(l.column, blankv(was) ? "" : "<span>" + esc(was) + "</span>", nowH, t);
+      return row(A.rowName(l.column, l), blankv(was) ? "" : "<span>" + esc(was) + "</span>", nowH, t);
     }
     function refRow(l) {
-      var col = l.ref_column || "[ref]", curr = l.current_refs || [], prop = l.refs || [];
+      var col = l.ref_column || "[ref]", curr = l.current_refs || [], prop = l.refs || [], p = A.cards()[l._p];
+      function tagOf(u) { return A.cellRef(u, l, p, col); }
       var added = prop.filter(function (r) { return curr.indexOf(r.url) < 0; });
-      var nowH = curr.length ? "<ul>" + curr.map(function (u) { return "<li>" + A.shortLink(u) + "</li>"; }).join("") + "</ul>" : "";
+      var nowH = curr.length ? "<ul>" + curr.map(function (u) { return "<li>" + tagOf(u) + "</li>"; }).join("") + "</ul>" : "";
       var propH, t = "";
-      if (!prop.length) propH = curr.length ? "<ul>" + curr.map(function (u) { return '<li class="kept">' + A.shortLink(u) + "</li>"; }).join("") + "</ul>" : '<span class="muted">no link proposed</span>';
+      if (!prop.length) propH = curr.length ? "<ul>" + curr.map(function (u) { return '<li class="kept">' + tagOf(u) + "</li>"; }).join("") + "</ul>" : '<span class="muted">no link proposed</span>';
       else {
         var fl = l.flags || [], urls = prop.map(function (r) { return r.url; });
         var replace = l.prev_state === "fix" && fl.indexOf("append_ref") < 0 && fl.indexOf("preserve_ref") < 0;
         var gone = replace ? curr.filter(function (u) { return urls.indexOf(u) < 0; }) : [];
         t = !curr.length ? "fill" : gone.length ? "replace" : added.length ? "add" : "";
-        propH = "<ul>" + curr.map(function (u) { return gone.indexOf(u) < 0 ? '<li class="kept">' + A.shortLink(u) + "</li>" : '<li class="dropped">' + A.shortLink(u) + "</li>"; }).join("") +
-          added.map(function (r) { return '<li><span class="newref c-' + A.tierOf(l) + '">' + A.shortLink(r.url) + "</span>" + A.copyBtn(r.url) + " " + verdictChip(r) + "</li>"; }).join("") + "</ul>";
+        propH = "<ul>" + curr.map(function (u) { return gone.indexOf(u) < 0 ? '<li class="kept">' + tagOf(u) + "</li>" : '<li class="dropped">' + tagOf(u) + "</li>"; }).join("") +
+          A.addedRefs(added.map(function (r) { return r.url; }), l, p, col) + "</ul>";
       }
       return row(col, nowH, propH, t);
     }
-    // a new row's tables, as the pipelines and GOGPT pages draw theirs: every column the candidate has a value for, in the sheet's column order
-    // (columns the sheet does not have go last), each value with a copy button; then every "X [ref]" in the same order in one sources table, each link with a copy button and the gate's verdict
+    function vmark(u, l) {
+      var hit = (l.refs || []).filter(function (r) { return r.url === u; })[0];
+      return verdictChip(hit || {});
+    }
+    // a new row's table, as the pipelines and GOGPT pages draw theirs: every column the candidate has a value for, in the sheet's column order
+    // (columns the sheet does not have go last), each value with a copy button and, beside it, the source tags of its "X [ref]" with the gate's verdict
+    function splitRefs(s) { return String(s || "").split(/,\s+|\s*\n\s*|\s+;\s+/).map(function (u) { return u.trim(); }).filter(Boolean); }
     function newRowTable(l) {
-      var rd = l.row_data || {}, H = A.D.header || [], byUrl = {};
-      (l.refs || []).forEach(function (r) { byUrl[r.url] = r; });
-      var cols = H.concat(Object.keys(rd).filter(function (c) { return H.indexOf(c) < 0; })), tr = "", src = [];
+      var rd = l.row_data || {}, H = A.D.header || [], p = A.cards()[l._p];
+      var cols = H.concat(Object.keys(rd).filter(function (c) { return H.indexOf(c) < 0; })), tr = "";
       cols.forEach(function (c) {
         if (/ \[ref\]$/.test(c)) return;
-        var v = rd[c], refs = String(rd[c + " [ref]"] || "").split(/,\s+|\s*\n\s*|\s+;\s+/).map(function (u) { return u.trim(); }).filter(Boolean);
+        var v = rd[c], refs = splitRefs(rd[c + " [ref]"]);
         if (blankv(v) && !refs.length) return;
-        tr += "<tr><td>" + esc(c) + "</td><td>" + (blankv(v) ? '<span class="muted">(blank)</span>' : esc(v) + A.copyBtn(v)) + "</td></tr>";
-        if (refs.length) src.push([c + " [ref]", refs]);
+        tr += "<tr><td>" + esc(c) + "</td><td>" + (blankv(v) ? '<span class="muted">(blank)</span>' : esc(v) + A.copyBtn(v)) + '</td><td class="s">' + (refs.length ? '<div class="srcbox"><div class="srcs">' + refs.map(function (u) {
+          return A.srcTag(u, p, {col: c + " [ref]", units: has(l, "in_backend") ? ["new row"] : [], mark: vmark(u, l)});
+        }).join("") + "</div></div>" : "") + "</td></tr>";
       });
-      return '<table class="rowdata">' + tr + "</table>" + A.sourcesTable(src, function (u) { return verdictChip(byUrl[u] || {}); });
+      return '<table class="rowdata withsrc">' + tr + "</table>";
     }
     function lineBody(l) {
       if (l.kind === "new_row") return (l.cluster_label ? '<div class="dtxt">' + esc(l.cluster_label) + "</div>" : "") + newRowTable(l);
       if (l.kind === "ref" || has(l, "ref_only")) {
-        return A.pairTable(row(l.column || "", esc(l.cited_value || l.current || ""), '<span class="muted">value unchanged</span>', "") + refRow(l));
+        return A.pairTable(row(String(l.column || "").replace(/ \[ref\]$/, ""), esc(l.cited_value || l.current || ""), '<span class="muted">value unchanged</span>', "") + refRow(l));
       }
       return A.pairTable(valueRow(l) + refRow(l));
     }
@@ -243,7 +250,7 @@
     function lineDetails(l) {
       var note = [l.why].concat(l.detail || []).map(function (t) { return String(t || "").trim(); }).filter(Boolean).join("\n");
       if (!note) return "";
-      return '<details data-more><summary>researcher notes</summary><div class="dtxt">' + A.linkText(note) + "</div></details>";
+      return '<details data-more><summary>notes</summary><div class="dtxt">' + A.linkText(note) + "</div></details>";
     }
     function decisionText(l) {
       if (l._applied && l.decision === "accept") return "accepted";
@@ -263,30 +270,6 @@
     function noteBox(l) {
       var d = A.cur(l);
       return (d === "accept" || d === "hold" || d === "reject") && !l._applied && !machineCall(l);
-    }
-
-    // ---- suggest: a value and a note are both required, with its kind and the refs that support it ----
-    function suggestForm(l, prior) {
-      var v = prior ? (l.suggested_value || "") : (l.proposed || ""), kind = prior ? (l.suggest_kind || "value") : "value";
-      var refs = prior ? (l.suggested_refs || []) : (l.refs || []).map(function (r) { return r.url; }).filter(Boolean);
-      var note = prior ? (l.decision_note || "") : A.noteOf(l);
-      return {
-        html: '<label class="stack">suggested value<textarea class="lng-sv" rows="3">' + esc(v) + "</textarea></label>" +
-          '<fieldset class="stack"><label><input type="radio" name="lng-kind" value="value"' + (kind !== "cosmetic" ? " checked" : "") + "> a different value (its links are checked at push)</label>" +
-          '<label><input type="radio" name="lng-kind" value="cosmetic"' + (kind === "cosmetic" ? " checked" : "") + "> spelling or style only (the cell's [ref] stays)</label></fieldset>" +
-          '<label class="stack">links for the value, one URL per line<textarea class="lng-sr" rows="3" spellcheck="false" placeholder="https://...">' + esc(refs.join("\n")) + "</textarea></label>" +
-          '<label class="stack">note (required)<textarea class="lng-sn" rows="2">' + esc(note) + "</textarea></label>",
-        read: function (f) {
-          var val = f.querySelector(".lng-sv").value, n = f.querySelector(".lng-sn").value.trim(), urls = urlList(f.querySelector(".lng-sr").value);
-          var picked = f.querySelector("input[name=lng-kind]:checked"), k = picked && picked.value ? picked.value : "value";
-          if (!val.trim()) return "a suggestion needs a value";
-          if (!n) return "a suggestion needs a note";
-          if (k === "value" && val.trim() === String(l.proposed || "").trim()) return "that is the proposed value; accept it instead";
-          var bad = urls.filter(function (u) { return !URL_RE.test(u); });
-          if (bad.length) return "not a URL: " + bad[0];
-          return {suggested_value: val, suggest_kind: k, suggested_refs: urls, note: n};
-        }
-      };
     }
 
     // ---- kinds and items ----
@@ -400,7 +383,6 @@
     // ---- the how-to and keyboard text ----
     function help(rows) {
       return rows.filter(function (r) { return r[0] !== "i"; }).map(function (r) {
-        if (r[0] === "s") return ["s", "suggest a different value: a form on the change (value, kind, links, note; Cmd/Ctrl+Enter saves, esc cancels)"];
         if (r[0] === "n") return ["n", "show / hide the change's notes and record"];
         return r;
       });
@@ -415,25 +397,24 @@
         "A mark on each link says what the automatic check found: <b>✓</b> the page loads and states this value for this vessel, <b>✗ load</b> it did not load, <b>✗ value</b> it loaded but does not state the value, " +
         "<b>page read</b> the researcher read it but no check tied it to this value, <b>unchecked</b> nothing was recorded.</li>" +
         "<li><b>New row:</b> a vessel the sheet does not have yet, with every column the research fills and its sources. It is added by hand, never pushed.</li>" +
+        "<li><b>Tags:</b> a tag marks something to look at. No confidence tag means high confidence, and a link with no mark beside it loaded and states the value for this vessel.</li>" +
         "<li><b>Color:</b> green means a live page states the value for this vessel. Yellow means it is held for a decision: one generic match, an archived page, or a doubt the researcher wrote down. Red means no link passed the check. " +
         "Green starts as accept and the rest as hold, but nothing is written until you click.</li>" +
-        "<li><b>Chips:</b> <b>in the backend</b>, the sheet already holds the value and its links. <b>value in the backend</b>, the value is there but a link is not. <b>derived</b>, computed from other cells with no page checked. A line from a batch already applied to the sheet shows as accepted.</li>" +
+        "<li><b>Chips:</b> <b>in the sheet</b>, the sheet already holds the value and its links. <b>value in the sheet</b>, the value is there but a link is not. <b>derived</b>, computed from other cells with no page checked. A line from a batch already applied to the sheet shows as accepted.</li>" +
         "<li><b>Filters:</b> decision, kind (fill a blank, change a value, clear a value, source link only, new row) and search sit in the bar at the top. <b>more filters</b> holds column, batch, confidence and decided by, and <b>reset</b> clears them all. " +
         "<b>hide done</b>, next to more filters, drops the vessels with nothing left to decide.</li>" +
         "<li><b>Items:</b> conflicts (the research disagrees with a value already in the sheet), discovery flags and manual-review entries sit at the end of their vessel's card, or on the <b>items with no vessel</b> card. Possible duplicates sit on the <b>duplicates</b> tab, one card per group of rows. The card gives the reason, the sources and the rows once, then a decision for each row to delete: <b>accept</b> means the row is a duplicate and is deleted in the next delete run, <b>reject</b> means it stays. The page itself never deletes a row. " +
         "A conflict takes accept, hold, reject or resolved; the others take resolved or needs research. Their calls are logged, never pushed.</li>" +
-        "</ul><h4>your four calls</h4><ul>" +
+        "</ul><h4>your three calls</h4><ul>" +
         "<li><b>accept:</b> yes, write this to the sheet at the next push.</li>" +
-        "<li><b>hold:</b> not sure yet, leave it open.</li>" +
+        "<li><b>hold:</b> not sure yet, leave it open. If another value is right, hold the change and write the value and its link in the note.</li>" +
         "<li><b>reject:</b> no, do not write this.</li>" +
-        "<li><b>suggest:</b> something else is right. Type the value, say whether it is a different value or spelling and style only, add the links that support it and a note. " +
-        "The push lists it with the accepted lines and writes it when a link states the suggested value; otherwise it goes into a fix batch for a researcher.</li>" +
         "</ul><h4>what happens when you accept</h4><ol>" +
         "<li>Your click is saved at once in the decision log" + savedWhere + ". The sheet is <b>not</b> touched at that moment.</li>" +
         "<li><b>push changes</b> in the top bar (on the local server only) lists every cell it would write, by row and column, writes them on one confirmation, and reads each one back. " +
         "On the shared page the calls are saved and brought into the batch later, and the next push counts them.</li>" +
         "<li>A value is written only if the cell is still blank, still <b>unknown</b>, or still what the line set out to correct. If the sheet moved, the line is listed under <b>not pushed</b>.</li>" +
-        "<li>A new link is added next to the links already in the cell. A cosmetic suggestion keeps the cell's links.</li>" +
+        "<li>A new link is added next to the links already in the cell.</li>" +
         "</ol><p>So an accept means it will be in the sheet after the next push. A hold or a reject means it will not.</p>" +
         "<h4>good to know</h4><ul>" +
         "<li><b>Name</b> and <b>Other names</b> are decided together: a call on one asks about the other, and the answer is both or neither. Price and Price currency, Capacity and Capacity units, and a value and its [ref] line ask as well.</li>" +
@@ -502,7 +483,7 @@
         var ns = pl.writes.filter(function (w) { return w.suggest; }).length;
         var unclicked = u ? u + " pre-filled accept" + (u === 1 ? "" : "s") + " nobody clicked " + (u === 1 ? "is" : "are") + " not pushed; click accept on a line to push it." : "";
         if (!n && !m) {
-          dlg.innerHTML = "<h3>push changes" + esc(scope) + "</h3><p>nothing to push: every line you accepted or suggested is already in the backend." +
+          dlg.innerHTML = "<h3>push changes" + esc(scope) + "</h3><p>nothing to push: every line you accepted is already in the backend." +
             (k ? " " + k + " line" + (k === 1 ? " stays" : "s stay") + " on the by-hand path." : "") + (unclicked ? " " + esc(unclicked) : "") +
             '</p><div class="actions"><button type="button" id="dlg-close">close</button></div>';
           $("dlg-close").onclick = function () { dlg.close(); };
@@ -554,7 +535,6 @@
       bulkSkip: {uncounted: " already in the backend"},
       pidTip: "click to copy the sheet row",
       references: false,
-      suggestRef: false,
       bulkFiltered: false,
       // "hide done" sits in the filter bar, as on the GOGPT page; no "hide with items" switch (Baird 2026-12-17)
       hideItemsSwitch: false,
@@ -583,7 +563,7 @@
       slots: {
         "queue-pane": '<div id="qtabs" class="tabs qtabs" role="tablist" aria-label="queue"></div>',
         "header-buttons": '<button id="sync" class="ghost" hidden>&#8635; sync backend</button>' +
-          '<button id="push" class="ghost" hidden data-tip="write the accepted lines and suggestions to the live backend sheet, after you confirm the list">&#8682; push changes</button>'
+          '<button id="push" class="ghost" hidden data-tip="write the accepted lines to the live backend sheet, after you confirm the list">&#8682; push changes</button>'
       },
 
       onInit: function () {
@@ -647,6 +627,16 @@
           if (l.reviewed || (l.flags || []).indexOf("applied") < 0) return;
           l.reviewed = true; l.decision = "accept"; l.decided_by = null; l.decided_at = null; l._applied = true;
         });
+        // a new row's links sit in its "X [ref]" columns: named here so the source tags and the source list count them
+        p.lines.forEach(function (l) {
+          if (l.kind !== "new_row") return;
+          l.refs_for = {};
+          Object.keys(l.row_data || {}).forEach(function (c) { if (/ \[ref\]$/.test(c)) l.refs_for[c.replace(/ \[ref\]$/, "")] = splitRefs(l.row_data[c]); });
+          // a candidate the sheet already has a row for: that row holds every link listed here (review_data.py new_row_in_backend), so none of them is new
+          if (!has(l, "in_backend")) return;
+          p.db_refs = {};
+          Object.keys(l.refs_for).forEach(function (c) { l.refs_for[c].forEach(function (u) { (p.db_refs[u] = p.db_refs[u] || {})[c + " [ref]"] = ["new row"]; }); });
+        });
         // the same cell proposed with the same value by two batches, both settled: one block is enough, the chip on it names the other batch
         var seen = {};
         p.lines.forEach(function (l) {
@@ -663,7 +653,7 @@
       cardSub: function (p) { return p.pid === "items" || p.dup ? "" : p.live_row == null ? (p.new ? "new vessel" : "row gone") : ""; },
       cardContext: function (p) {
         var o = function (v, t) { return v ? A.only(String(v), t || String(v), null, "show only " + v) : ""; };
-        return [A.tierSummary(p), p.imo ? "IMO " + o(p.imo) : "", o(p.shipbuilder), o(p.shipowner), p.hull ? "hull " + esc(p.hull) : "",
+        return [p.imo ? "IMO " + o(p.imo) : "", o(p.shipbuilder), o(p.shipowner), p.hull ? "hull " + esc(p.hull) : "",
                 p.status ? esc(p.status) : "", p.delivery_year ? "delivery " + esc(p.delivery_year) : ""];
       },
 
@@ -676,20 +666,21 @@
         return '<div class="pname">' + esc(p.name || "(no name)") + '</div><div class="pmeta"><span class="lng-qmeta">' + esc(meta) + "</span>" + badge + "</div>" +
           (x.dots ? '<div class="dots">' + x.dots + "</div>" : "");
       },
-      lineWhere: function (l) { var p = A.cards()[l._p]; return (p ? rowLabel(l.kind === "new_row" ? {new: true} : p) : ""); },
+      lineWhere: function () { return ""; },   // the card's head already names the sheet row, or says new vessel
+      vmark: vmark,
+      sourceTags: true,
+      dbNoun: "sheet",
+      unitNoun: "row",
+      titledByField: true,
+      lineUnits: function (l) { return l.row_id ? [l.row_id] : []; },
       lineClass: function (l) { return l._dup ? " lng-dup" : ""; },
       noMinor: true,
       lineChips: lineChips,
       lineBody: lineBody,
       lineDetails: lineDetails,
-      hideRecord: true,
       decisionText: decisionText,
       noteBox: noteBox,
-      lineActions: function (l) {
-        return {buttons: [["accept", "accept", ""], ["hold", "hold", ""], ["reject", "reject", ""]], suggest: suggestable(l)};
-      },
       partners: partnerLines,
-      suggestForm: suggestForm,
       snapshot: function (l) { return l.suggest_kind ? {suggest_kind: l.suggest_kind, suggested_refs: (l.suggested_refs || []).slice()} : null; },
       // the page's own record types: the core copies the common fields, the LNG ones are copied here
       applyRecord: function (r, l) {

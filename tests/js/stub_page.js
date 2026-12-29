@@ -60,8 +60,8 @@ function page(opts) {
   var document = {
     readyState: "complete", activeElement: null,
     getElementById: function (id) { return byName(byId, id); },
-    // the suggest form is never open here; anything else the app looks up is there
-    querySelector: function (sel) { return /sform|li\.sel/.test(sel) ? null : byName(bySel, sel); },
+    // no list row is selected here; anything else the app looks up is there
+    querySelector: function (sel) { return /li\.sel/.test(sel) ? null : byName(bySel, sel); },
     querySelectorAll: function () { return []; },
     createElement: function (tag) { return element(tag); },
     addEventListener: function (type, fn) { (listeners[type] = listeners[type] || []).push(fn); },

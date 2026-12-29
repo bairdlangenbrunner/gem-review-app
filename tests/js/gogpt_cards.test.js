@@ -88,14 +88,13 @@ test("the queue lists the sections in order, with their card counts; a plant GEM
     var secs = [], re = /<li class="qsec">.*?>([a-z ]+)<\/span> <span class="n">(\d+)<\/span><\/li>/g, m;
     while ((m = re.exec(html))) secs.push(m[1] + " " + m[2]);
     assert.deepEqual(secs, ["watch list 1"]);
-    // the plants heading is the fixed row above the list, beside the batch copy button; the new tab has neither
-    assert.match(P.$("qhead-n").innerHTML, />plants<\/span> <span class="n">1<\/span>/);
+    // no plants heading or count over the list: the row above it holds only the copy batch button (Baird 2026-12-28)
+    assert.doesNotMatch(html + P.$("qtabs").innerHTML, />plants<\/span>/);
     assert.equal(P.$("qhead").hidden, false);
     assert.doesNotMatch(html, /Severn barge station/);
     assert.match(P.$("qtabs").innerHTML, /data-qtab="new" aria-selected="false"[^>]*>new <span class="n">2<\/span>/);
     A.selectPipe(find(A, "new:severn-barge-station"));    // opening it switches the tab
-    assert.equal(P.$("qhead").hidden, false);            // the new rows keep the copy batch button, with no plants count beside it
-    assert.equal(P.$("qhead-n").innerHTML, "");
+    assert.equal(P.$("qhead").hidden, false);            // the new rows keep the copy batch button
     assert.match(P.$("qtabs").innerHTML, /data-qtab="new" aria-selected="true"/);
     assert.match(P.$("pipes").innerHTML, /Severn barge station[\s\S]*?new plant/);
     A.selectPipe(find(A, "L1#add"));
@@ -156,7 +155,7 @@ test("an add with only a grid queue behind it carries the red tag on its card an
   });
 });
 
-test("an addition card draws flat: the unit row with its readiness chip, then the lead, and links back to the plant's other cards", function () {
+test("an addition card draws flat: the unit row with its source tag, then the lead, and links back to the plant's other cards", function () {
   var P = page(dataset());
   return P.booted.then(function () {
     var A = P.app.api, html = showCard(P, "L1#add");
@@ -165,21 +164,22 @@ test("an addition card draws flat: the unit row with its readiness chip, then th
     assert.doesNotMatch(html, /data-tab="lines"/);                       // no tabs on a flat card
     assert.match(html, /new units proposed at this plant/);
     assert.match(html, /no source verified/);                            // the unit row's one source did not load
-    // the new unit row: its title and the plant it goes under, and none of the chips that read the same on every new row
+    // the new unit row: its title (the plant's name is in the card head, so it is not repeated), and none of the chips that read the same on every new row
     assert.match(html, /<span class="col">New unit: Unit 3<\/span>/);
-    assert.match(html, /<span class="where">under Brandywine power facility<\/span>/);
+    assert.doesNotMatch(html, /under Brandywine power facility/);
     var row = /<div class="line [^"]*" id="line-1"[\s\S]*?<div class="controls">/.exec(html)[0];
     assert.doesNotMatch(row, /chip grp|unrated|chip major|new unit on a tracked plant/);
-    assert.match(html, /chip lead/);                                     // the lead item
+    assert.match(html, />new unit lead</);                               // the lead item: its kind says so, with no second chip
+    assert.doesNotMatch(html, /chip lead/);
     assert.match(html, /value="research_further"/);                      // the lead's extra call
     var xc = /<span class="xcards">([\s\S]*?)<\/span>/.exec(html);
     assert.ok(xc, "no links to the plant's other cards");
     assert.match(xc[1], new RegExp('data-card="' + find(A, "L1") + '"[^>]*>plant edits'));
     assert.match(xc[1], new RegExp('data-card="' + find(A, "L1#watch") + '"[^>]*>watch list'));
-    // the untracked candidate's row: its one source verified, titled as a new plant with no where
+    // the untracked candidate's row: its one source verified, titled "New plant" since the head has the name
     var cand = showCard(P, "new:severn-barge-station");
-    assert.match(cand, /<span class="col">New plant: Severn barge station<\/span>/);
-    assert.match(cand, /chip ready[^>]*>1 of 1 source verified</);
+    assert.match(cand, /<span class="col">New plant<\/span>/);
+    assert.doesNotMatch(cand, /sources? verified</);                     // every link checked out: no tag
     assert.match(cand, /<span class="where"><\/span>/);
   });
 });
@@ -368,11 +368,12 @@ test("a plant with no suggested changes: one flat card with a checked / hold for
     assert.match(html, /class="flatcard"/);
     assert.doesNotMatch(html, /data-bulk=|data-tab="major"/);
     assert.match(html, /No suggested changes/);
-    assert.match(html, /chip oo[^>]*>no suggested changes/);
+    assert.match(html, /<b>no suggested changes<\/b>/);                         // the card head says it once, with no chip repeating it
+    assert.doesNotMatch(html, /chip [^>]*>no suggested changes/);
     assert.doesNotMatch(html, /chip (high|major|minor|check)\b/);                 // no confidence or severity chip
     assert.match(html, /data-decide="accept"[^>]*>checked</);
     assert.match(html, /data-decide="hold"[^>]*>hold for later</);
-    assert.doesNotMatch(html, /data-decide="reject"|data-suggest/);
+    assert.doesNotMatch(html, /data-decide="reject"/);
     assert.match(html, /set Last Updated and Research status in the database/);
     assert.match(html, /<td>2025-03-03<\/td><td>DO<\/td><td>no changes<\/td>/);
     var ctx = /<div class="ctx">([\s\S]*?)<\/div>/.exec(html)[1];
@@ -392,7 +393,6 @@ test("a plant with no suggested changes: one flat card with a checked / hold for
     // a line like this refuses a call it does not offer, and takes the ones it does
     var l = A.LINES.filter(function (x) { return x.kind === "checked"; })[0];
     assert.deepEqual(plain(A.lineActions(l).buttons.map(function (b) { return b[0]; })), ["accept", "hold"]);
-    assert.equal(A.lineActions(l).suggest, false);
     l.reviewed = true; l.decision = "accept"; l.decided_by = "BL"; l.decided_at = "2026-10-23T10:00:00-04:00";
     A.renderQueue();
     assert.match(P.$("pipes").innerHTML, /Zed peaker[\s\S]*?<span class="n">checked<\/span>/);
@@ -433,7 +433,7 @@ test("a plant in development not updated this cycle sits on to check with its su
     assert.match(P.$("pipes").innerHTML, /Brandywine power facility[\s\S]*?<span class="n todo">to check<\/span>/);
     assert.match(html, /data-tab="major"/);                                       // a tabbed card: the suggestions stay on it
     assert.match(html, /Plant checked this cycle/);
-    assert.match(html, /chip oo[^>]*>not updated this cycle/);
+    assert.doesNotMatch(html, /chip [^>]*>not updated this cycle/);               // said in the card head, next line
     assert.match(html, /<b>in development, not updated this cycle<\/b>/);
     assert.doesNotMatch(html, /<b>no suggested changes<\/b>/);
     var l = A.LINES.filter(function (x) { return x.kind === "checked"; })[0];
@@ -630,7 +630,7 @@ test("the status question button on a tabbed card gives the fold notice, then Sh
   });
 });
 
-test("with hide done on, a new plant with its row decided is done even with a question open (Baird 2026-12-23), and is never opened from its sub-tab, even clicked again", function () {
+test("with hide done on, a new plant with its row decided stays listed until its open question is answered (Baird 2026-12-28), then is never opened from its sub-tab, even clicked again", function () {
   var d = dataset();
   var sev = d.plants[2];                                                // Severn barge station: its one row decided, an open question left
   sev.lines[0].reviewed = true; sev.lines[0].decision = "accept";
@@ -643,7 +643,13 @@ test("with hide done on, a new plant with its row decided is done even with a qu
       var ev = {target: {closest: function (q) { return q === "button[data-qsub]" ? {getAttribute: function () { return v; }} : null; }}};
       (P.$("qsubs")._listeners.click || []).forEach(function (fn) { fn(ev); });
     }
-    assert.equal(A.cardDone(A.cards()[iSev]), true);                   // its row has a call: the open question no longer keeps it on the list
+    assert.equal(A.cardDone(A.cards()[iSev]), false);                  // its row has a call, but the open question counts as undecided and keeps it on the list
+    A.selectPipe(iSev);                                                // opens the new tab, where the card is listed
+    assert.equal(A.queueHides(iSev), false);
+    assert.equal(A.facetCounts("decision", ["undecided"]).undecided > 0, true);
+    var q = A.cards()[iSev].items[0];
+    q.reviewed = true; q.call = "dismissed"; A.refilter(true);          // answered: now it is done
+    assert.equal(A.cardDone(A.cards()[iSev]), true);
     assert.equal(A.queueHides(iSev), true);
     sev = A.cards()[iSev];
     A.S.pipe = iSev; A.renderQueue(); A.renderCard();                  // left open, as right after its last call
@@ -867,7 +873,7 @@ test("a question card with the four parts: the question is the headline, found a
     var card = /<div class="item[^"]*">[\s\S]*?<div class="icall">/.exec(html)[0];
     assert.match(card, /<b>Is the 430 MW combined cycle unit from the 2024 study still planned\?<\/b>/);
     assert.doesNotMatch(card, /<b>does this plant or unit exist/);
-    assert.match(card, /data-tip="does this plant or unit exist as GEM records it\? a question the researcher raised/);   // the generic heading is the chip's tooltip
+    assert.doesNotMatch(card, /question about existing data</);                           // a question reads as one: no kind chip
     var open = card.slice(0, card.indexOf("<details"));
     assert.match(open, /<div class="body"><span class="k">found<\/span>No later filing names it\. Alliant/);
     assert.match(open, /<div class="body"><span class="k">suggest<\/span>Leave the unit as announced\./);
@@ -893,13 +899,12 @@ test("a question card without a finding (an older batch): the generic heading, t
   });
 });
 
-test("a short note opens whole and gets no dropdown; a merged question wears the two-checks chip", function () {
+test("a short note opens whole and gets no dropdown; a merged question carries no chip about it", function () {
   return qaCard({notes: "Two sources agree. Nothing to add.", recommendation: "Keep it.", merged_from: "L1:plant:qa-existence-1"}).then(function (html) {
     var card = /<div class="item[^"]*">[\s\S]*?<div class="icall">/.exec(html)[0];
     assert.match(card, /<div class="body">Two sources agree\. Nothing to add\.<\/div>/);
     assert.doesNotMatch(card, /data-more/);
-    assert.match(card, /two checks, one question/);
-    assert.match(card, /data-tip="the statewide plan check asked this at plant level too\. That record \(L1:plant:qa-existence-1\)/);
+    assert.doesNotMatch(card, /two checks, one question/);
     assert.doesNotMatch(card, /<td>merged from<\/td>/);
   });
 });
@@ -926,14 +931,15 @@ test("a change that only swaps hidden characters is tagged characters and the ca
   });
 });
 
-test("a change in visible text keeps the change tag and no character note", function () {
+test("a change in visible text shows both values, with no change tag and no character note", function () {
   var d = dataset();
   d.plants[0].lines[0] = line("L1", "L1:G1:capacity", {kind: "change", column: "Capacity (MW)",
     current: {"Capacity (MW)": "445"}, current_ref: [PR], proposed_values: {"Capacity (MW)": "419"}, proposed: "419"});
   var P = page(d);
   return P.booted.then(function () {
     var html = showCard(P, "L1", true);
-    assert.match(html, /tag-change/);
+    assert.match(html, /445[\s\S]*419/);
+    assert.doesNotMatch(html, /tag-change|tag-fill/);
     assert.doesNotMatch(html, /charnote/);
   });
 });
@@ -983,6 +989,18 @@ test("an operating plant brought in by a status question says so in its head and
     assert.match(html, /<div class="cnote"><a href="#" data-tab="items"[^>]*><b>see 1 question about its status or retirement on the items tab/);
     A.FS.status = []; A.refilter(true); A.S.pipe = find(A, "L1"); A.renderCard();
     assert.doesNotMatch(P.$("card").innerHTML, /cnote/);              // every status on: no exception, no note
+  });
+});
+
+test("a card marked major by hand keeps its operating or cancelled plant in the default view (Baird 2026-12-28)", function () {
+  var d = dataset();
+  d.plants[0].lines.push(line("L1", "L1:G1:owner-s", {kind: "change", column: "Owner(s)", marked_major: true, current: {"Owner(s)": "Old LLC [100%]"}, proposed_values: {"Owner(s)": "New LLC [100%]"}}));
+  var P = page(d);
+  return P.booted.then(function () {
+    var A = P.app.api;
+    assert.ok(A.S.visible.indexOf(find(A, "L1")) >= 0);
+    A.S.pipe = find(A, "L1"); A.renderCard();
+    assert.match(P.$("card").innerHTML, /marked as a major change to decide/);
   });
 });
 
@@ -1039,5 +1057,47 @@ test("a note about one source sits under that source's address: a link as writte
   return P.booted.then(function () {
     var html = showCard(P, d.plants[0].pid, true);
     assert.ok(html.indexOf('<span class="k src"><a href="' + url + '" target="_blank" rel="noopener">' + url + "</a></span>Table 1 on page 4.</div>") >= 0);
+  });
+});
+
+test("a decided card says so in words beside its title, and the failed check shows on its link, not in the card head", function () {
+  var d = dataset(), l = d.plants[0].lines[0], u1 = "https://a.example.gov/1", u2 = "https://a.example.gov/2";
+  d.plants[0].lines.forEach(function (x) { x.verifications = {}; });
+  l.verifications[u1] = {ok: true, contains_value: true, name_found: true}; l.verifications[u2] = {ok: true, contains_value: true, name_found: false};
+  l.decision = "accept"; l.reviewed = true; l.decided_by = "BL"; l.decided_at = "2026-12-08T10:00:00-05:00";
+  var P = page(d);
+  return P.booted.then(function () {
+    P.app.api.FS.decision = "";
+    var html = showCard(P, d.plants[0].pid, true);
+    assert.match(html, /chip decided[^>]*>✓ accepted</);
+    assert.doesNotMatch(html, /chip failed/);
+  });
+});
+
+test("a card with one proposed value labels the row value, since the title already names the field", function () {
+  var d = dataset(), l = d.plants[0].lines[0];
+  l.column = "City"; l.columns = ["City"]; l.current = {}; l.proposed_values = {City: "Dover"};
+  var P = page(d);
+  return P.booted.then(function () {
+    var html = showCard(P, d.plants[0].pid, true);
+    assert.match(html, /<td class="f">value<\/td>/);
+    assert.doesNotMatch(html, /<td class="f">City<\/td>/);
+  });
+});
+
+test("tags mark the exception only: a high confidence change with checked links has none, a medium one and a failed link do (Baird 2026-12-28)", function () {
+  var url = "https://a.example.gov/1", ok = {ok: true, contains_value: true, name_found: true};
+  function chipsOf(x) {
+    var d = dataset();
+    d.plants[0].lines = [line("L1", "L1:G1:start-year", Object.assign({proposed_refs: [url], irp: true, validation_fix: true}, x))];
+    var P = page(d);
+    return P.booted.then(function () {
+      var html = showCard(P, "L1", true), row = /<div class="line [\s\S]*?<div class="controls">/.exec(html)[0];
+      return (row.match(/<span class="(chip|tag)[^>]*>[^<]*/g) || []).map(function (t) { return t.replace(/^[^>]*>/, ""); });
+    });
+  }
+  return Promise.all([chipsOf({verifications: {[url]: ok}}), chipsOf({tier: "medium", verifications: {[url]: Object.assign({}, ok, {contains_value: false})}})]).then(function (r) {
+    assert.deepEqual(plain(r[0]).filter(function (t) { return t !== "add"; }), []);
+    assert.ok(r[1].indexOf("medium") >= 0 && r[1].indexOf("✗ value") >= 0, r[1].join(", "));
   });
 });

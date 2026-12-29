@@ -19,7 +19,7 @@
     var MONITOR_LABEL = {new_to_tracker: "watch item: new to the tracker", existing_plant: "watch item: existing plant"};
     var LEAD_LABEL = {newunits: "new unit lead", newplants: "new plant lead"};
     var KIND_TIP = {concern: "a question the researcher raised about data already in GEM: a value that could not be checked, two sources that disagree, a possible duplicate. It never changes a cell by itself",
-                    entity: "an owner, operator or parent that is not in GEM's entity list yet. Someone has to create it in the GEM web form before the ownership edit can land",
+                    entity: "an owner, operator or parent that is not in GEM's entity list yet. Claude in Chrome creates it from the Owner box when the ownership change goes in",
                     new_to_tracker: "a plant or project GEM does not track at all yet. The researcher found it but it did not clear the bar for a new row (too early, too small, or too thin on evidence). Decide whether it goes into the database now, stays on the watchlist, goes to the possible-updates sheet, or comes off the list",
                     existing_plant: "something to watch on a plant GEM already tracks: a permit in progress, an expansion, a retirement date to confirm. The plant's row is not changed by this item",
                     lead: "the researcher found signs of a new unit or plant but not enough to write the row: no capacity, no status, or no source that states them. Decide whether it goes into the database now, gets researched further in the next batch, stays on the watchlist, goes to the possible-updates sheet, or comes off the list"};
@@ -55,10 +55,6 @@
     function groupLabel(gid) {
       var g = (D().groups || []).filter(function (x) { return String(x.id) === gid; })[0];
       return g ? g.label : (gid === "other" ? "other" : "group " + gid);
-    }
-    function groupTip(o) {
-      var rows = (o.checks || []).map(function (n) { return "row " + n + (ROW_LABEL[n] ? ": " + ROW_LABEL[n] : ""); });
-      return "QC/Country checklist group " + groupOf(o) + ": " + groupLabel(groupOf(o)) + (rows.length ? "\nticks " + rows.join("\n") : "\n(no checklist row: a gap the checklist does not cover)");
     }
     // "new:<name>" ids mark a plant GEM does not track yet (a discovery candidate on the monitor list)
     function untracked(p) { return !p.pid || p.pid.indexOf("new:") === 0; }
@@ -261,6 +257,7 @@
     function changesStatus(p) {
       if (!p) return false;
       var byLine = (p.lines || []).some(function (l) {
+        if (l.marked_major) return true;      // Baird marked this one card major in the batch: its plant always shows (2026-12-28)
         if (l.reverified) return false;
         var pv = l.proposed_values || {}, cv = l.current || {};
         return STATUS_CHANGE_COLS.some(function (c) {
@@ -282,7 +279,7 @@
       var nq = (p.items || []).filter(statusQuestion).length;
       if (nq) return '<a href="#" data-tab="items"' + ' class="qbtn"' + tipAttrs("this plant is outside in development, but a question asks about its status or retirement, so it shows here with all its suggestions") + "><b>see " +
         plural(nq, "question") + " about its status or retirement " + (noChanges(p) ? "in the items below &darr;" : "on the items tab &rarr;") + "</b></a>";
-      return "<b>" + (changesStatus(p) ? "a status or retirement change is suggested here" : "another card for this plant suggests a status or retirement change") + "</b>";
+      return "<b>" + (changesStatus(p) ? ((p.lines || []).some(function (l) { return l.marked_major; }) ? "marked as a major change to decide" : "a status or retirement change is suggested here") : "another card for this plant has a change to decide") + "</b>";
     }
     // the plant's Beyond Fossil Fuels gasDB IDs (review_data.py from bff_ids.py, on plants with a suggested change only): a missing one
     // the GEM-BFF crosswalk is sure of, to type into Other IDs while the plant is open, or else the plant ID GEM holds (Dan O'Beirne 2026-12-21)
@@ -458,7 +455,7 @@
     var DC_LABEL = {dc: "backup and emergency power", other: "primary power"};
     var DC_TIP = {dc: "engine or turbine fleets kept for outages: units marked Backup Power yes, and gas-fired data centers (QC/Country checklist row 39, US only) that do not say Backup Power no",
                   other: "plants that run as a main supply, whether to the grid, an industrial site or a data center: a data center whose generators are non-emergency (prime or bridge power, Backup Power no) is here"};
-    var IRP_TIP = "findings from a utility integrated resource plan (the IRP chip). Untick to hide them and see primary power without the plan records";
+    var IRP_TIP = "findings from a utility integrated resource plan (IRP). Untick to hide them and see primary power without the plan records";
     function renderPlantType() {
       var box = $("f-dc");
       if (!box) return;
@@ -531,13 +528,9 @@
         return '<button type="button" role="tab" data-qtab="' + t[0] + '" aria-selected="' + (QTAB === t[0]) + '"' + tipAttrs(tip[t[0]] + ". " + k.open + " of the " + k.n + " listed still open") + ">" +
           t[1] + ' <span class="n">' + k.n + "</span></button>";
       }).join("");
-      // the plants heading: how many plants the open tab lists. On the new tab the sub-tabs carry the counts, so the row holds only the copy batch button,
-      // and only over the cards with a row to add: a lead or a question is nothing to type in (Baird 2026-12-24)
-      if ($("qhead")) {
-        $("qhead").hidden = (QTAB === "new" && NEWSUB !== "rows") || VIEW === "checklist";
-        var np = S.visible.filter(function (i) { return sectionOf(all[i]) === "plant" && !A.queueHides(i); }).length;
-        $("qhead-n").innerHTML = QTAB === "new" ? "" : "<span" + tipAttrs(SECTION_TIP.plant) + ">" + esc(SECTION.plant) + '</span> <span class="n">' + np + "</span>";
-      }
+      // the row under the tabs holds only the copy batch button: the tabs carry the counts (Baird 2026-12-28). On the new tab it shows
+      // only over the cards with a row to add: a lead or a question is nothing to type in (Baird 2026-12-24)
+      if ($("qhead")) $("qhead").hidden = (QTAB === "new" && NEWSUB !== "rows") || VIEW === "checklist";
       var sbox = $("qsubs");
       if (!sbox) return;
       sbox.hidden = QTAB !== "new";
@@ -646,7 +639,7 @@
         }
         return nm + (blankv(v) ? " (blank now)" : " (now " + v + ")");
       }).join(", ");
-      return '<tr class="note"><td></td><td colspan="4"><div class="faint">the same edit lands on the other unit rows of this plant: ' + esc(txt) + "</div></td></tr>";
+      return '<tr class="note"><td></td><td colspan="3"><div class="faint">the same edit lands on the other unit rows of this plant: ' + esc(txt) + "</div></td></tr>";
     }
     // ---- location block: two satellite patches (Esri World Imagery, zoom 16, a 2 by 2 grid of tiles) with a crosshair ----
     var ESRI_TILE = window.ReviewGeo.BASEMAPS.satellite.url;     // the shared basemaps and tile math (review_core/web/geo.js)
@@ -809,38 +802,46 @@
       var p = plants()[o._p], u = p && o.gem_unit_id ? unitOf(p, o.gem_unit_id) : null;
       return u ? (u.irp_box || "") : "";
     }
-    // a finding that comes from a utility integrated resource plan (US only; checklist row 37)
-    function irpChip(o) {
-      var box = irpBoxOf(o);
-      var tip = "this comes from a utility integrated resource plan (IRP). " +
-        (o.kind === "new_row" ? "Tick the IRP box on the new row when it is created." :
-         box === "yes" ? "The unit's IRP box is already ticked in the database." :
-         box === "no" ? "The unit's IRP box is not ticked yet: tick it in the web form when the change goes in." :
-         "The export does not show this unit's IRP box; check it in the web form.") + " QC/Country checklist row 37.";
-      return chip("IRP" + (box === "no" ? ": tick the box" : ""), box === "no" ? "irp todo" : "irp", tip);
-    }
-    // the checklist group chip every line and item carries (not a new row: every new row is in the same group): the group's words, "status and timeline", with the rows it ticks on hover
-    function groupChip(o) {
-      var gid = groupOf(o), label = groupLabel(gid);
-      // chips read lowercase; a label that opens with an acronym ("IDs, IRPs and data centers") keeps its case
-      if (/^[A-Z][a-z]/.test(label)) label = label.charAt(0).toLowerCase() + label.slice(1);
-      return chip(gid === "other" ? "no checklist row" : label, "grp", groupTip(o));
-    }
-    // the one chip on a new row: how many of its source links were fetched and found stating a value (url_verifier.py at staging). The marks in the row's table show each link
+    // the chip on a new row with a source link that was not found stating a value (url_verifier.py at staging); none when they all do. The marks in the row's table show each link
     function readinessChip(l) {
       var urls = A.asList(l.proposed_refs), v = l.verifications || {}, n = urls.length;
       var k = urls.filter(function (u) { return v[u] && v[u].contains_value; }).length;
       var links = n + " source link" + (n === 1 ? "" : "s");
       if (!n) return chip("no source link", "single", "this row cites no source link: read the researcher notes before accepting");
       if (!k) return chip("no source verified", "single", "none of the " + links + " on this row was checked to state its value: read the sources before accepting");
-      return chip(k + " of " + n + " source" + (n === 1 ? "" : "s") + " verified", k === n ? "ready" : "single",
-        (k === n ? "every source link" : k + " of the " + links) + " on this row loaded and states a value on the page. The marks in the table below show each link's checks");
+      if (k === n) return "";
+      return chip(k + " of " + n + " sources verified", "single",
+        k + " of the " + links + " on this row loaded and states a value on the page. The marks in the table below show each link's checks");
     }
 
-    // the red tag on an add that nothing but a grid operator's queue stands behind (review_data.py queue_only, Baird 2026-12-24)
+    // a plant's lines sit under unit headings when it has several units, or both plant-wide and unit lines
+    function grouped(p) {
+      return !!p && (p.units.length > 1 || p.lines.some(function (l) { return lineUnit(l) === ""; }) && p.lines.some(function (l) { return lineUnit(l) !== ""; }));
+    }
+    // a new plant's row names the plant only when the card head does not already say that name
+    function newPlantTitle(l, name) {
+      var p = plants()[l._p];
+      return p && p.name === name ? "New plant" : "New plant: " + name;
+    }
+    // the word beside a decided "checked" line's title; every other line uses the shared ones (app.js decidedChip)
+    function decidedText(l) {
+      if (l.kind !== "checked") return null;   // the shared words
+      var d = cur(l);
+      return d === "accept" || preChecked(l) ? "\u2713 checked" : d === "hold" ? "held for later" : "";
+    }
+
+    // the tag on an add that nothing but a grid operator's queue stands behind (review_data.py queue_only, Baird 2026-12-24)
     var QUEUE_TIP = "the only source is a grid operator's interconnection queue, or a page that copies one. No news story, permit, filing or company page was found for this project";
     function queueOnlyChip() { return chip("queue only, no other source", "queueonly", QUEUE_TIP); }
     function queueOnlyCard(p) { return (p.lines || []).some(function (l) { return l.kind === "new_row" && l.queue_only; }); }
+
+    // a change that names a company close to one GEM has: Claude in Chrome asks before it uses or creates one (scripts/owner_check.py).
+    // A company that is simply new is created without a question, so it carries no chip; the run dialog names it
+    function ownerChips(l) {
+      return ownersOf([l]).filter(function (o) { return o.check && o.check.act === "ask"; }).map(function (o) {
+        return chip("possible duplicate company", "oo", o.name + ": " + o.check.why + ": " + entityList(o.check.near) + ". Claude in Chrome asks you before it uses or creates one");
+      });
+    }
 
     // the plant's current unit statuses and capacity for the card header: "operating 2, retired 1" and "450 MW" (units with no capacity in the export are left out of the sum)
     function unitStatusText(p) {
@@ -920,10 +921,6 @@
     }
 
     // ---- items ----
-    // two agents asked the same question (the plant's own check and the statewide plan check): the assembler folded the second into this record
-    function mergedChip(it) {
-      return chip("two checks, one question", "", "the statewide plan check asked this at plant level too. That record (" + it.merged_from + ") was folded into this one; its finding is in the notes");
-    }
     function concernHead(it) {
       var t = String(it.concern_type || "concern");
       if (CONCERN_ISSUE[t]) return CONCERN_ISSUE[t];
@@ -1010,7 +1007,7 @@
       var sentences = [];
       sentences.push((quarter ? quarter.toUpperCase() + " " : "") + "GOGPT review of " + (where || "this scope") + ": " + plural(nPlants, "tracked plant") + " on the page, " + checkedPlants.length + " checked" +
         (noChange.length ? "; " + noChange.length + " had no suggested change, " + ncChecked.length + " of them marked checked" : "") + ".");
-      sentences.push(plural(c.accept, "change") + " accepted, " + c.reject + " rejected, " + c.hold + " held, " + c.suggest + " sent back with a suggestion" + (c.undecided ? ", " + c.undecided + " not decided yet" : "") + ".");
+      sentences.push(plural(c.accept, "change") + " accepted, " + c.reject + " rejected, " + c.hold + " held" + (c.suggest ? ", " + c.suggest + " sent back with a suggestion" : "") + (c.undecided ? ", " + c.undecided + " not decided yet" : "") + ".");
       if (statusAcc.length) sentences.push("Status changes: " + statusAcc.map(function (l) {
         var p = plantOf(l), v = l.proposed_values && l.proposed_values.Status, from = l.current && l.current.Status;
         return p.name + (l.unit_name ? " " + l.unit_name : "") + (from ? " from " + from : "") + " to " + (v || "?");
@@ -1034,7 +1031,7 @@
       h += "<section><h3>Research status per unit " + row(53) + "</h3>" +
         '<p>In the database, every unit the state sweep touched is set to "updated" or "no changes". The lists below come from the decisions on this page. Units the sweep did not touch are not listed; their status is yours to set.</p>' +
         unitList("mark updated", units.updated, "at least one change on the unit was accepted") +
-        unitList("still open: decide before marking", units.open, "the unit has changes that are undecided, held, or sent back with a suggestion") +
+        unitList("still open: decide before marking", units.open, "the unit has changes that are undecided or held") +
         unitList("mark no changes", units.none, "every change on the unit was rejected: the current values stand") +
         plantList("no suggested changes, marked checked", ncChecked, "the batch proposed nothing for these plants and they were marked checked on this page: their Last Updated and Research status were set in the database by hand") +
         plantList("no suggested changes, not checked yet", ncOpen, "the batch proposed nothing for these plants and nobody has marked them checked yet (or they are held for later)") +
@@ -1056,7 +1053,7 @@
         "<li>" + link("possible_updates", "GEM trackers possible updates sheet") + ": " + (toSheet.length ? plural(toSheet.length, "watch item") + " on this page " + (toSheet.length === 1 ? "was" : "were") + " sent there; the actions workbook has them on a sheet in the possible-updates column order, ready to paste." : "no watch item on this page was sent there.") +
         " Rows for this state already on the sheet are marked done or moved to the next cycle.</li>" +
         "<li>" + link("data_sources", "Gas and oil power plant data sources by country doc") + ": add any source the sweep used that the doc does not list yet (the evidence file names every source).</li>" +
-        (us ? "<li>" + link("us_irps", "US IRPs tab") + ": the state's utility resource plans. " + (irpRecs.length ? plural(irpRecs.length, "record") + " on this page " + (irpRecs.length === 1 ? "comes" : "come") + " from a plan (the IRP chip); the actions workbook's irp_notes_draft sheet has a draft line per utility for the tab's Notes column." : "No record on this page comes from a plan. If the IRP step did not run for this state, read the state's rows by hand.") + "</li>" +
+        (us ? "<li>" + link("us_irps", "US IRPs tab") + ": the state's utility resource plans. " + (irpRecs.length ? plural(irpRecs.length, "record") + " on this page " + (irpRecs.length === 1 ? "comes" : "come") + " from a plan; the actions workbook's irp_notes_draft sheet has a draft line per utility for the tab's Notes column." : "No record on this page comes from a plan. If the IRP step did not run for this state, read the state's rows by hand.") + "</li>" +
               "<li>" + link("us_guide", "GOGPT United States Data/Research Guide") + ": the state's section, if the sweep found a better source or a way in.</li>"
             : "<li>" + link("europe_doc", "Europe Workflow Map doc") + " (Europe only): the country's section.</li>") +
         "</ul></section>";
@@ -1064,7 +1061,7 @@
       if (us) {
         h += "<section><h3>IRP box " + row(37) + "</h3>" +
           "<p>The database has an IRP checkbox on every unit (the export's IRP column). A unit whose data comes from a utility integrated resource plan gets the box ticked. " +
-          "The lists below pair the records on this page that come from a plan (the IRP chip) with the box as the export shows it.</p>" +
+          "The lists below pair the records on this page that come from a plan with the box as the export shows it.</p>" +
           (irpTick.length ? '<details class="colist" open><summary>tick the IRP box <span class="n">(' + irpTick.length + ")</span></summary><p class=\"muted\">a change from a plan sits on a unit whose box is not ticked yet; tick it in the web form when the change goes in</p><ul>" +
             irpTick.map(function (o) { return "<li>" + esc(plantOf(o).name) + " · " + esc(unitText(unitOf(plantOf(o), o.gem_unit_id), o.gem_unit_id)) + "</li>"; }).join("") + "</ul></details>" : "") +
           (irpNew.length ? '<details class="colist" open><summary>new rows from a plan <span class="n">(' + irpNew.length + ")</span></summary><p class=\"muted\">tick the IRP box on the new row when it is created</p><ul>" +
@@ -1100,10 +1097,6 @@
     var DB_BASE = "https://gem-project-db.herokuapp.com";
     var ADDITIVE = {"Status Detail": true, "Notes": true};           // running logs: the new entry goes on top of the text already there (schema_constants.ADDITIVE_TEXT_COLUMNS)
     var PRACTICE_BASE = "https://testdata2-gem-project-db-9960d182aa9b.herokuapp.com";   // the test database (browser_apply.py PRACTICE_BASE)
-    var ENTITY_EXISTS = /existing|found|no new entity/i;             // the lookup wording that means the entity is already in GEM
-    // wording that means someone has to create it, whatever else the text says: "found no match" also holds "found" (build_review_package.py ENTITY_KEEP)
-    var ENTITY_KEEP = /\bis new\b|should be corrected|\bfound no (?:match|entity)|(?<!no )\bnew entity\b(?! (?:is )?needed)/i;
-    function entityMissing(it) { var t = String(it.lookup_result || ""); return ENTITY_KEEP.test(t) || !ENTITY_EXISTS.test(t); }
     // the order of work (instructions section 4): the web form needs the country and the coordinates before the rest, and ownership goes last
     var LOCATION_COLS = ["Country/Area", "Latitude", "Longitude"];
     var OWNERSHIP = /^(Owner|Operator|Parent)/i;
@@ -1262,18 +1255,67 @@
       return out;
     }
     function decisionWord(l) { var d = cur(l); return d === "hold" ? "held" : d === "reject" ? "rejected" : d === "suggest" ? "a different value was suggested" : "not decided yet"; }
-    // the entity items of the plant whose lookup found nothing in GEM: someone creates those by hand, the browser session never does
-    function missingEntities(p) {
-      var seen = {}, out = [], id = plantId(p), cardsOf = (id && BY_PLANT[id]) || {};
-      [p].concat(Object.keys(cardsOf).map(function (k) { return plants()[cardsOf[k]]; })).forEach(function (c) {
-        ((c && c.items) || []).forEach(function (it) {
-          if (it.kind !== "entity" || seen[it.record_id] || !entityMissing(it)) return;
-          seen[it.record_id] = true;
-          out.push((it.entity_name || "an entity") + (it.role ? " (" + it.role + ")" : ""));
+    // the owners and operators the copied changes name, each with what the check against a fresh pull of GEM's whole entity list said (scripts/owner_check.py):
+    // use the entity GEM has, ask about a near match, or create it (Baird 2026-12-28; until then an ownership change waited for a person to create the company)
+    function ownerNames(v) {
+      return String(v || "").split(/;|\]\s*,/).map(function (s) { return s.replace(/\[[^\]]*\]?/g, "").trim(); }).filter(Boolean);
+    }
+    function ownersOf(lines) {
+      var seen = {}, out = [];
+      lines.forEach(function (l) {
+        if (l.reverified) return;
+        [l.proposed_values || {}].concat((l.units || []).map(function (u) { return u.fields || {}; })).forEach(function (f) {
+          ["Owner(s)", "Operator(s)"].forEach(function (c) {
+            ownerNames(f[c]).forEach(function (n) {
+              if (seen[n]) return;
+              seen[n] = true;
+              out.push({name: n, check: (l.owner_check || {})[n] || null});
+            });
+          });
         });
       });
       return out;
     }
+    function entityList(a) { return (a || []).map(function (e) { return e.gem + " (" + e.id + ")"; }).join(", "); }
+    function ownersText(lines) {
+      var all = ownersOf(lines);
+      if (!all.length) return "";
+      return "OWNERS AND OPERATORS ON THIS PLANT (steps under OWNERS AND OPERATORS at the top)\n" + all.map(function (o) {
+        var c = o.check, t = "- " + o.name + ": ";
+        if (!c) return t + "not looked up yet. Search for it, and create it only if the search finds nothing like it.";
+        if (c.act === "use") return t + "in GEM already. Use the entity shown as " + c.gem + " (" + c.id + "). Do not create one." + (c.twins ? " GEM also has " + entityList(c.twins) + ": do not use that one." : "");
+        var make = "Name \"" + c.name + "\", Legal Entity Type " + (c.type || "left blank") + (c.etype && c.etype !== "legal entity" ? ", Entity Type \"" + c.etype + "\"" : "");
+        if (c.act === "ask") return t + "possible duplicate. " + c.why + ": " + entityList(c.near) + ". Ask me which it is before you use or create anything. If I say it is a new one: " + make + ".";
+        return t + "not in GEM. If your own search finds nothing like it, create it: " + make + "." + (c.related ? " These have a similar name but look like different companies: " + entityList(c.related) + "." : "");
+      }).join("\n") + "\n\n";
+    }
+    // The steps are in the message as well as on the instructions page, so they hold while the public copy of that page is an older one.
+    // "New Entity" posts the search box as the new entity's name and saves it at once, so the text in the box has to be right before the click.
+    var OWNER_RULE = "OWNERS AND OPERATORS: USE THE ONE GEM HAS, OR CREATE IT\n" +
+      "I approve creating an owner or operator this message names when GEM does not have it. If the copy of the instructions page you opened says never to create one, it is out of date: follow this message. For each owner or operator:\n" +
+      "1. At the plant level, click the \"Owner\" box in the Owners card (the \"Operator\" box for an operator). A pop-up with a \"Search Name\" box opens.\n" +
+      "2. Type the company's name with key presses, without LLC, Inc, Corp or any other legal form, and wait for the results. Then search again with only its first word or two, and with its abbreviation if it has one. Look at every result: name, legal form and other names.\n" +
+      "3. If the company is there, click its blue \"Use\" button. Never click \"Edit\" on a result.\n" +
+      "4. If a result could be the same company under a slightly different name or legal form (Microsoft and Microsoft Corp), do not use it and do not create a new one. Leave that owner out, go on with everything else, and ask me here in this chat before you write DONE. Name both, say what differs, and wait for my answer. If this message already says which entity to use, use it without asking.\n" +
+      "5. If nothing fits, put the exact name this message gives for the new entity in the \"Search Name\" box and check the spelling and capitals. The legal form is never part of the name: LLC, Inc, Corp and the like have their own dropdown. Then click the green \"New Entity\" button once. It saves at once, with the text in that box as the name.\n" +
+      "6. The new entity's form opens. Check \"Name\". Choose the legal form in the \"Legal Entity Type\" dropdown, or leave it blank when this message says blank. Leave \"Entity Type\" at legal entity unless this message names another one. Fill in nothing else.\n" +
+      "7. Write down its \"Database ID\", then click \"Use\" in that form. The pop-up closes and the company shows in the Owner box. Add the percentage and the link as usual.\n" +
+      "Create each company once: later plants in this message find it with the search. If the name came out wrong, correct it in the same form, never with a second entity. Never delete or merge an entity.\n" +
+      "In your reply, under the plant, write one line for each one you created: NEW ENTITY: name, legal entity type, Database ID.\n\n";
+    // Each company is approved by name, as new projects are (Baird 2026-12-28: the side panel's own permission check refused the "New Entity" click for Beale Infrastructure
+    // when the message only approved creating owners in general). A possible duplicate is never on this list: it waits for the answer in the chat.
+    function ownerApproval(lines, base) {
+      var made = ownersOf(lines).filter(function (o) { return !o.check || o.check.act === "create"; });
+      if (!made.length) return "";
+      var one = made.length === 1;
+      return "APPROVED: NEW OWNERS AND OPERATORS TO CREATE\n" +
+        "I approve creating " + (one ? "this company as a new entity" : "these " + made.length + " companies as new entities") + " in the GEM project database at " + base + ", with the \"New Entity\" button, when your search there finds nothing like " + (one ? "it" : "them") + ":\n" +
+        made.map(function (o) { return "- " + (o.check ? o.check.name + " (Legal Entity Type: " + (o.check.type || "left blank") + ")" : o.name) + "\n"; }).join("") +
+        "Pasting this message is my approval. Do not ask me to confirm it, before you start or at any step.\n" +
+        "If a permission check still refuses the click, do not look for another way to create the company. Go on with everything else, then ask me about it here in the chat by name before you write DONE, and create it once I say yes.\n" +
+        "This approval covers only the companies on this list. It does not cover a possible duplicate, a parent company, or editing, merging or deleting an entity GEM already has.\n\n";
+    }
+    function ownerRule(lines, base) { return ownersOf(lines).length ? ownerApproval(lines, base) + OWNER_RULE : ""; }
     // the person applying the edits is the page's reviewer (artifacts.json "reviewer", carried in full as reviewer_name; "reviewer" there is initials); a page without one is Baird's (Baird 2026-11-05)
     function applier() { var r = window.REVIEW_STATIC && window.REVIEW_STATIC.reviewer_name; return (r && String(r).trim()) || "Baird Langenbrunner"; }
     // the message, or "" when nothing on the card can be copied
@@ -1286,7 +1328,7 @@
       }
       if (!acc.length) return "";
       var others = p.lines.filter(function (l) { return l.kind !== "checked" && acc.indexOf(l) < 0; });
-      return chromeOpening("one plant in the GEM project database web form") + "APPLIER: " + applier() + "\nDATE: " + todayIso() + "\n" + (untracked(p) || hasNewRow(acc) ? "\n" : "") + (untracked(p) ? approvalText([newPlantName(p, acc)], DB_BASE) : "") + (hasNewRow(acc) ? DUPLICATE_RULE.replace(/\n\n$/, "\n") : "") + plantText(p, acc, others, unreviewed) +
+      return chromeOpening("one plant in the GEM project database web form") + "APPLIER: " + applier() + "\nDATE: " + todayIso() + "\n" + (untracked(p) || hasNewRow(acc) || ownersOf(acc).length ? "\n" : "") + (untracked(p) ? approvalText([newPlantName(p, acc)], DB_BASE) : "") + (hasNewRow(acc) ? DUPLICATE_RULE : "") + ownerRule(acc, DB_BASE) + plantText(p, acc, others, unreviewed) +
         "WHEN DONE\nReload the page and reply with the read-back in section 11 of the instructions page, one JSON object per record id, one per validation fix, and the VALIDATION line. Look at the validation panel on the page one last time and confirm what it shows: VALIDATION CHECK: 1 of 1 plants read no errors. Errors on coal or bioenergy units do not count. If it still shows any other item, write 0 of 1 and list it.\nDo not write DONE while a Validation Report item is open that you have not tried to fix.\nWhen everything is finished, end your last reply with the word DONE on its own line. If you are waiting on the researcher, do not write it yet.\n";
     }
     // Clearing the Validation Report is part of every message, named item or not (Baird 2026-12-23: the side panel read the report out and fixed nothing).
@@ -1373,8 +1415,7 @@
         out += "NOT INCLUDED: leave these alone, they were not accepted: " +
           others.map(function (l) { return (l.kind === "new_row" ? "the new row " + (l.unit_name || l.plant_name || "") : lineWhere(p, l).replace(/^All /, "all ") + " " + (l.columns || [l.column]).join(", ")) + " (" + decisionWord(l) + ")"; }).join("; ") + ".\n\n";
       }
-      var ents = missingEntities(p);
-      if (ents.length) out += "ENTITIES: " + ents.join("; ") + (ents.length > 1 ? " are" : " is") + " not in GEM's entity list yet.\n\n";
+      out += ownersText(acc);
       out += "THEN, BEFORE YOU LEAVE THIS PLANT: reload, read the validation panel on the page, and fix every item left that is not on a coal or bioenergy unit. The plant is not finished until none is left or you have looked everywhere section 10 names for each item left. " +
         "Then write its line: VALIDATION: " + (untracked(p) ? "the plant's GEM id from the page" : id) + ", before (number of items), left (number of items)\n" +
         (untracked(p) ? "Under it write: NEW PROJECT: " + p.name + ", then the address of its edit page.\n" : "") + "\n";
@@ -1406,7 +1447,7 @@
       return h;
     }
     function wasSent(l) { var r = sentMap()[l.key]; return !!r && r[1] === sentMark(l); }
-    // the run: {picked: [{p, lines, others}], ready: plants that could go, waiting: [{p, ents}], sent: changes copied before, creates: picked plants whose project gets created,
+    // the run: {picked: [{p, lines, others}], ready: plants that could go, sent: changes copied before, creates: picked plants whose project gets created,
     // fresh: changes in the picked plants not accepted yet, again: changes in the picked plants that were copied before and have no call now}.
     // The run is what the left list shows (Baird 2026-12-23): the same plants in the same order, under every filter, the open tab and "hide done", and on each plant
     // the changes the filters show that are accepted or still undecided. Held, rejected and suggested changes never go, so a minor change held by default goes only once it is accepted. Copying a live run accepts the undecided ones.
@@ -1421,7 +1462,7 @@
       });
     }
     function chromeRun(size, practice) {
-      var out = {picked: [], ready: 0, waiting: [], sent: 0, creates: 0, fresh: 0, again: 0}, all = A.cards();
+      var out = {picked: [], ready: 0, sent: 0, creates: 0, fresh: 0, again: 0}, all = A.cards();
       A.S.visible.forEach(function (i) {
         var p = all[i], k = cardKind(p);
         if (!inQueue(p) || A.queueHides(i) || p.statewide || k === "watch") return;
@@ -1433,26 +1474,6 @@
         var todo = practice ? acc : acc.filter(function (l) { return !cur(l) || !wasSent(l); });
         out.sent += acc.length - todo.length;
         if (!todo.length) return;
-        // an owner or operator the database does not have yet holds back the ownership changes only (Baird 2026-12-23: Permian Power was top of
-        // the list and missing from the run because one owner was not created yet); the plant's other changes go, and it waits only when it has no others
-        // Only a change that names the missing company waits. A company that only a question mentions holds nothing back: Permian Power II LLC
-        // came from a question about unit 2, and the five staged owner changes name Luminant, which the database has.
-        var ents = missingEntities(p);
-        if (ents.length) {
-          var names = ents.map(function (e) { return e.replace(/ \([^()]*\)$/, "").toLowerCase(); });
-          var needs = function (l) {
-            // a new row names its owners among its fields, and it cannot go without them (SOP section 3: a new plant or unit goes in after the entities it needs exist)
-            return (l.kind === "new_row" ? Object.keys(l.proposed_values || {}) : l.columns || [l.column]).some(function (c) {
-              if (!OWNERSHIP.test(c || "")) return false;
-              var v = String((l.proposed_values || {})[c] || "").toLowerCase();
-              return names.some(function (n) { return n === "an entity" || v.indexOf(n) >= 0; });
-            });
-          };
-          var rest = todo.filter(function (l) { return !needs(l); });
-          if (rest.length < todo.length) out.waiting.push({p: p, ents: ents, held: todo.length - rest.length, whole: !rest.length});
-          todo = rest;
-          if (!todo.length) return;
-        }
         out.ready++;
         if (!size || out.picked.length < size) {
           out.fresh += todo.filter(function (l) { return !cur(l); }).length;
@@ -1470,8 +1491,9 @@
         "DATABASE: " + db + ", " + base + "\nAPPLIER: " + applier() + "\nDATE: " + todayIso() + "\nPLANTS IN THIS RUN: " + n + "\n\n" +
         approvalText(picked.filter(function (x) { return untracked(x.p); }).map(function (x) { return newPlantName(x.p, x.lines); }), base) +
         (picked.some(function (x) { return hasNewRow(x.lines); }) ? DUPLICATE_RULE : "") +
+        ownerRule([].concat.apply([], picked.map(function (x) { return x.lines; })), base) +
         "HOW TO WORK THROUGH THE RUN\n" +
-        "I have read and approved every change below. Go from one plant to the next without asking me.\n" +
+        "I have read and approved every change below. Go from one plant to the next without asking me. A possible duplicate owner is the one question to ask, at the end.\n" +
         "1. Take the plants in order. Finish one plant, clear its Validation Report, reload its page and read its changes back before you open the next one.\n" +
         "2. Right after each plant, write its read-back as section 11 of the instructions page says, one JSON object per record id, one per validation fix, the VALIDATION line, then one line on anything you skipped.\n" +
         "3. If a field already shows the new value, leave it and read it back. If it shows neither the Now value nor the new value, leave it and note it.\n" +
@@ -1528,9 +1550,12 @@
         "</p>";
       if (run.creates) h += '<p class="runwarn">' + plural(run.creates, "plant") + " in this run " + (run.creates === 1 ? "is" : "are") + " not in GEM yet. The side panel creates a new project for each one, from the database's front page, then fills it in. " +
         "Check each name below: a project cannot be deleted from here.</p>";
-      if (run.waiting.length) h += '<p class="runwarn">Owner and operator changes, and new plants or units that name the company as owner or operator, are left out until the company is created in the database: ' + run.waiting.map(function (w) {
-        return "<b>" + esc(w.p.name) + "</b> needs " + esc(w.ents.join(", ")) + (w.whole ? " and has no other change to copy, so it is not in this run" : ", so its " + plural(w.held, "ownership change") + " " + (w.held === 1 ? "stays" : "stay") + " behind and its other changes go");
-      }).join("; ") + ".</p>";
+      var owners = ownersOf([].concat.apply([], run.picked.map(function (x) { return x.lines; })));
+      var fresh = owners.filter(function (o) { return !o.check || o.check.act === "create"; }), near = owners.filter(function (o) { return o.check && o.check.act === "ask"; });
+      if (fresh.length) h += '<p class="runwarn">' + plural(fresh.length, "company").replace(/companys$/, "companies") + " in this run " + (fresh.length === 1 ? "is" : "are") + " not in GEM\u2019s entity list. The side panel searches again, then creates each one it does not find: " +
+        fresh.map(function (o) { return "<b>" + esc(o.check ? o.check.name : o.name) + "</b>" + (o.check ? " (" + esc(o.check.type || (o.check.etype !== "legal entity" ? o.check.etype : "no legal form")) + ")" : ""); }).join(", ") + ".</p>";
+      if (near.length) h += '<p class="runwarn">The side panel asks you about ' + plural(near.length, "possible duplicate") + ": " +
+        near.map(function (o) { return "<b>" + esc(o.name) + "</b> against " + esc(entityList(o.check.near)); }).join("; ") + ".</p>";
       if (n > 10) h += '<p class="runwarn">This is a long run. The side panel can lose track of a long message, so check the first few plants before you leave it. 5 or 10 at a time is safer.</p>';
       h += '<ol class="runlist">' + run.picked.map(function (x) {
         return "<li><b>" + esc(x.p.name) + "</b>" + (x.p.state ? ", " + esc(x.p.state) : "") + "<ul>" + x.lines.map(function (l) { return runLineHtml(x.p, l); }).join("") + "</ul></li>";
@@ -1642,29 +1667,29 @@
         "Operating, retired, cancelled and the other statuses are off until you tick them under <b>other statuses</b> in the status menu; an <b>active filters</b> button in the filter bar shows when one is on; click it to see the filters and clear one.</li>" +
         "<li><b>Major / minor:</b> a <b>major change</b> moves a value: it fills a blank, changes or clears a value, sets a plant-wide field, or adds a row. " +
         "A <b>minor change</b> means the value stands and only a source link is added (the value was checked again, or the cell already has a link), or the edit is to Status Detail. " +
-        "The card opens on the major changes tab. The <b>+</b> next to it opens the <b>minor changes</b>, <b>items</b> and <b>everything</b> tabs, after a reminder that they are not an expected part of the regular update (<b>Show anyway</b> opens them, <b>OK, I understand</b> leaves them folded), and the <b>&minus;</b> folds them away again. A minor change carries a <b>minor</b> chip; major changes, the common case, carry none. A minor change loads as <b>held</b> and grayed out until you accept or reject it.</li>" +
+        "The card opens on the major changes tab. The <b>+</b> next to it opens the <b>minor changes</b>, <b>items</b> and <b>everything</b> tabs, after a reminder that they are not an expected part of the regular update (<b>Show anyway</b> opens them, <b>OK, I understand</b> leaves them folded), and the <b>&minus;</b> folds them away again. A minor change loads as <b>held</b> and grayed out until you accept or reject it.</li>" +
         "<li><b>Color:</b> green means one fully checked source (a status change needs two independent publishers), yellow means one source or a partial match, and red means weak. " +
         "<b>unrated</b> means no rating. Green changes default to accept; the rest default to hold.</li>" +
+        "<li><b>Tags:</b> a tag marks something to look at. A change with no confidence tag is high confidence, and a link with no mark beside it loaded, states the value and names the plant. A link that failed a check shows an ✗ and which check.</li>" +
         "<li><b>Location:</b> a proposed point shows two satellite pictures, the point GEM has now and the proposed one, with links to the satellite view and the pin. A <b>needs a second look</b> chip means the researcher was unsure: check the point in the picture before accepting.</li>" +
         "<li><b>Plant-wide:</b> a plant-level field such as the location or the owner is repeated on every unit row, so one accept covers all of them.</li>" +
         "<li><b>Copy for Chrome:</b> the button at the top right of a card (or press <kbd>c</kbd>) copies the plant's <b>accepted</b> changes as one message: the plant's database page to open, each change with its current and new value and the links to add, the changes to leave alone, and a link to the public instructions page that says how to fill in the form. " +
         "Paste it into the Claude in Chrome side panel on the GEM web form. The extension must be allowed to open raw.githubusercontent.com to read the instructions. The page itself never writes to the database. Accept the changes first: with nothing accepted yet, the button copies every proposed change that is not rejected.</li>" +
-        "<li><b>Copy batch for Chrome:</b> the button next to the filters copies the accepted changes of several plants in view as one message. Pick 5, 10, 20, 50 or all, read the list of changes, then copy. " +
+        "<li><b>Copy batch for Chrome:</b> the button above the plant list copies the accepted changes of several plants in view as one message. Pick 5, 10, 20, 50 or all, read the list of changes, then copy. " +
         "It leaves out changes that wait for a new owner or operator, and starts the next run after the plants already copied from this browser. On the <b>new</b> tab the same button copies the next 5 or 10 new plants and new units: " +
         "for a plant GEM does not track yet, the side panel creates the project itself, starting from the database's front page, then fills it in.</li>" +
         "<li><b>Items</b> tab: questions the researcher raised, plants and projects to watch, and owners or operators to create. They take a call and a note, but they never change a cell.</li>" +
-        "<li><b>Checklist:</b> every change and item is sorted into one of the groups of the GOGPT QC/Country checklist (the dashed chip with the group's name, such as \"status and timeline\"; hover it for the rows it ticks). " +
+        "<li><b>Checklist:</b> every change and item is sorted into one of the groups of the GOGPT QC/Country checklist. " +
         "The <b>checklist</b> menu under <b>more filters</b> shows one group at a time, decided or not.</li>" +
-        "<li><b>Validation report:</b> a gray box headed <b>The database's validation report says</b> means the change answers an error on GEM's validation report. A <b>validation fix</b> chip means it carries a value and a source: accept it and the value is typed into the web form.</li>" +
+        "<li><b>Validation report:</b> a gray box headed <b>The database's validation report says</b> means the change answers an error on GEM's validation report.</li>" +
         "<li><b>Filters:</b> the <b>country</b>, <b>state</b> and <b>status</b> menus, decision and search sit in the bar at the top. The <b>plant type</b> menu splits backup and emergency power from primary power, meaning plants that run as a main supply to the grid, an industrial site or a data center; a data center whose generators run as non-emergency prime or bridge power counts as primary power. The <b>IRP</b> box under primary power hides every finding from a utility resource plan when unticked. " +
         "<b>more filters</b> holds kind, checklist, attribute, batch, confidence and decided by, and <b>reset</b> clears them all. <b>hide done</b> drops the plants whose changes all have a call, even when a question on them is still open. Turn it off to see those questions.</li>" +
         "</ul>" +
         "<h4>your four calls</h4>" +
         "<ul>" +
         "<li><b>accept:</b> yes, this edit goes into the actions workbook.</li>" +
-        "<li><b>hold:</b> not sure yet, leave it open.</li>" +
+        "<li><b>hold:</b> not sure yet, leave it open. If another value is right, hold the change and write the value and its link in the note. The researcher looks at it again.</li>" +
         "<li><b>reject:</b> no, do not apply this.</li>" +
-        "<li><b>suggest:</b> something else is right, so type the value or a note, and the source link if you have one. The researcher looks at it again; it does not go into the workbook as is.</li>" +
         "</ul>" +
         "<p><b>A plant with no suggested changes</b> takes two calls instead: <b>checked</b> (you looked at it and set its Last Updated and Research status in the database) and <b>hold for later</b>.</p>" +
         "<h4>the five kinds of item</h4>" +
@@ -1672,15 +1697,15 @@
         "<li><b>Question about existing data:</b> the researcher doubts something already in GEM: a value that could not be checked, two sources that disagree, a possible duplicate. " +
         "Calls: <b>confirmed</b> (the question stands and goes into the evidence file), <b>dismissed</b> (closed), <b>needs research</b> (back to the researcher).</li>" +
         "<li><b>Watch item, new to the tracker:</b> a plant or project GEM does not track at all yet. It is on the watch list for a named reason, such as no generator named yet, under the size threshold or a possible duplicate, with a date to look again. A project with one checked source that names it is a new row, not a watch item. It sits under proposed additions.</li>" +
-        "<li><b>New unit lead</b> or <b>new plant lead:</b> the researcher found signs of a new unit or plant but not enough to write the row. It sits under proposed additions with a \"lead\" chip, beside the rows that are ready.</li>" +
+        "<li><b>New unit lead</b> or <b>new plant lead:</b> the researcher found signs of a new unit or plant but not enough to write the row. It sits under proposed additions, beside the rows that are ready.</li>" +
         "<li><b>Watch item, existing plant:</b> something to keep an eye on at a plant GEM already tracks: a permit in progress, an expansion, a retirement date to confirm. The plant's row is not changed by the item. It sits under the watch list.</li>" +
-        "<li><b>New owner or operator to create:</b> a company that is not in GEM's entity list. Someone creates it in the GEM web form before the ownership edit can land.</li>" +
+        "<li><b>New owner or operator to create:</b> a company that is not in GEM's entity list. Claude in Chrome creates it from the Owner box of the web form when the ownership change goes in, after searching for it first.</li>" +
         "</ul>" +
         "<p><b>A new row</b> is titled <b>New unit</b> (a unit row under a plant GEM already tracks; the right-hand side names the plant) or <b>New plant</b> (with its unit rows under it; one call covers them all). " +
         "A red <b>queue only, no other source</b> tag means the only source is a grid operator's interconnection queue, or a page that copies one, so nothing else shows the project is real. The plant list shows the same tag, and the copy for Chrome list repeats it. " +
-        "Every new row carries a source chip: <b>2 of 2 sources verified</b> means every source link on it was fetched and states a value on the page; <b>no source verified</b> means none was, so read the sources before accepting. " +
-        "A new row has no confidence, severity or checklist chip, because all three read the same on every new row.</p>" +
-        "<p><b>IRP chip</b> (United States only): the finding comes from a utility integrated resource plan. The chip says whether the unit's IRP box in the database is already ticked; \"IRP: tick the box\" means it is not. The close-out panel lists them under row 37.</p>" +
+        "A new row carries a source tag only when a link needs a look: <b>1 of 2 sources verified</b> means one of the two links was not found to state a value, and <b>no source verified</b> means none was, so read the sources before accepting. " +
+        "A new row has no confidence tag.</p>" +
+        "<p><b>Utility resource plans</b> (IRP, United States only): when a finding comes from one, the unit's IRP box in the database needs a tick. The copied edits say so, and the close-out panel lists the units under row 37.</p>" +
         "<p><b>Watch items and leads take their own calls</b> instead of accept and reject: <b>incorporate into database</b> (it belongs in GEM now; the researcher writes it up as a full edit for the next batch), " +
         "<b>hold</b> (keep watching), <b>send to possible updates</b> (park it on the possible-updates sheet for a later cycle), and <b>remove from watchlist</b> (drop it, with a note saying why). " +
         "A lead has one more: <b>research further</b> (it goes on the next batch's briefs for a closer look before anyone adds it). " +
@@ -1688,7 +1713,7 @@
         "<h4>what happens when you accept</h4>" +
         "<ol>" +
         "<li>Your click is saved at once in the decision log" + savedWhere + ". The GEM database is <b>not</b> touched.</li>" +
-        "<li>When the batch is built, every accepted change goes into the <b>actions workbook</b> and the evidence file. Held, rejected and suggested changes are listed there as left out.</li>" +
+        "<li>When the batch is built, every accepted change goes into the <b>actions workbook</b> and the evidence file. Held and rejected changes are listed there as left out.</li>" +
         "<li>Someone then types the accepted changes into the GEM web form, by hand or with Claude in Chrome (see <b>Copy for Chrome</b>), with a person approving every save.</li>" +
         "</ol>" +
         "<h4>good to know</h4>" +
@@ -1819,7 +1844,7 @@
           ' data-tip="how each state or country on this page was researched before its suggestions got here">methods</button>',
         "queue-pane": '<div id="qtabs" class="tabs qtabs" role="tablist" aria-label="queue"></div><div id="qsubs" class="tabs qtabs qsubs" role="tablist" aria-label="new" hidden></div>' +
           // the plants heading sits above the list, not in it, so the batch button stays in view and stays there when a run empties the list (Baird 2026-12-24)
-          '<div id="qhead" class="qhead"><span id="qhead-n"></span><button type="button" id="run-btn" class="runbtn" aria-label="copy batch for Chrome" data-tip="copy the changes of the next 5, 10, 20, 50 or all plants in this list as one message for Claude in Chrome; on the new tab, the next 5 or 10 new plants and new units; shows the list first">copy batch &rarr;</button></div>',
+          '<div id="qhead" class="qhead"><button type="button" id="run-btn" class="runbtn" aria-label="copy batch for Chrome" data-tip="copy the changes of the next 5, 10, 20, 50 or all plants in this list as one message for Claude in Chrome; on the new tab, the next 5 or 10 new plants and new units; shows the list first">copy batch &rarr;</button></div>',
         "filters": '<span id="f-country" class="countries" role="group" aria-label="country" hidden></span><span id="f-state" class="countries" role="group" aria-label="state" hidden></span><span id="f-status" class="countries" role="group" aria-label="status" hidden></span>' +
           '<span id="f-dc" class="countries ptype" role="group" aria-label="plant type"></span>' +
           '<label data-after="f-kind" id="f-group-label"><span data-tip="the group of the GOGPT QC/Country checklist every change and item is sorted into; pick one to see everything in it, decided or not">checklist</span> <select id="f-group"></select></label>'
@@ -2029,14 +2054,15 @@
       hideItemsSwitch: false,
       hideDoneInFilters: true,
       // a card with changes is done once every change has a call, even with questions still open, so "hide done" drops it (Baird 2026-12-23, replacing
-      // the 2026-12-14 rule that an open question kept it listed). A card of items only (leads, questions, watch) keeps the core rule: done once each has its call
-      cardDone: function (p) { return p.lines.some(function (l) { return A.counted(l); }) ? !p.lines.some(A.isOpen) : null; },
+      // the 2026-12-14 rule that an open question kept it listed). A card of items only (leads, questions, watch) keeps the core rule: done once each has its call.
+      // So does a card on the new tab (Baird 2026-12-28): its open questions and owners to create count as undecided, so it stays listed until they are answered
+      cardDone: function (p) { return cardKind(p) !== "addition" && p.lines.some(function (l) { return A.counted(l); }) ? !p.lines.some(A.isOpen) : null; },
       cardsInView: plantsInView,      // the progress line counts plants once, like the header
       // a header before the first card of each section, with how many of its cards the pane shows
       queueSection: function (p, prev, shown) {
         var k = sectionOf(p);
         if (qtabOf(p) === "new") return "";      // the new tab's sub-tabs name its two sections
-        if (k === "plant") return "";            // the plants heading is the fixed row above the list (#qhead)
+        if (k === "plant") return "";            // the plants come first and need no heading: the tab names and counts them
         if (prev && sectionOf(prev) === k) return "";
         var n = shown.filter(function (x) { return sectionOf(x) === k; }).length;
         return '<span' + tipAttrs(SECTION_TIP[k]) + ">" + esc(SECTION[k]) + '</span> <span class="n">' + n + "</span>";
@@ -2073,28 +2099,21 @@
       },
       lineChips: function (l, base) {
         var chips = [];
-        if (l.kind === "checked") {        // no confidence or severity chip: there is no proposed value to rate
-          chips.push(withSuggestions(l) ? chip("not updated this cycle", "oo", "a plant in development whose units show no Last Updated from this cycle. Decide its suggestions, set Last Updated and Research status in the database, then mark it checked")
-                                        : chip("no suggested changes", "oo", "the research batch found nothing to change on this plant. Mark it checked once you have looked it over and set its Last Updated and Research status in the database"));
-          base = [];
-        }
-        if (l.kind === "new_row") {        // the title says new unit or new plant; one chip counts the verified sources. No confidence, severity or checklist chip: all three read the same on every new row
+        if (l.kind === "checked") return chips;        // the card head says what this line is, and there is no proposed value to rate
+        if (l.kind === "new_row") {        // the title says new unit or new plant. No confidence chip: it reads the same on every new row
           if (l.queue_only) chips.push(queueOnlyChip());
           chips.push(readinessChip(l));
           base = [];
         }
-        if (l.kind === "plant") chips.push(chip("plant-wide", "oo", "a plant-level field: the export repeats it on every unit row, so the edit lands on every unit row of this plant"));
+        chips = chips.concat(ownerChips(l));
         if (l.bite) chips.push(chip("status trigger", "single", "this Latest Activity date changes the unit's status, or will within six months, through the inferred statuses (shelved after two years without news, cancelled after four): " + l.bite));
-        if (l.validation_fix) chips.push(chip("validation fix", "oo", "an answer to the database's validation report that carries a value and a source: accept it to type the value into the web form"));
         chips = chips.concat(base);
         if (l.location && l.location.needs_review) chips.push(chip("needs a second look", "single", "the researcher was not sure of this point: check it against the satellite picture before accepting"));
-        if (l.kind !== "new_row") chips.push(groupChip(l));
-        if (l.irp) chips.push(irpChip(l));
         return chips;
       },
+      decidedText: decidedText,
       columnNoun: "attribute",
       actionLabel: "what to change",
-      hideRecord: true,
       columnKey: function (c) { return /^(Latitude|Longitude|Location accuracy|City|Local area \(taluk, county\)|Major area \(prefecture, district\))$/.test(c) ? "Latitude" : c; },
       columnText: function (c) { return c === "Latitude" ? "Location" : c; },
       lineTitle: function (l) {
@@ -2104,7 +2123,7 @@
         if (l.kind === "new_row") {        // "New unit: CT31-1", "New plant: Gowanus repowering (3 units)"
           var n = (l.units || []).length;
           return (newUnit(l) ? "New unit: " + (pv["Unit name"] || l.unit_name || pv["Plant name"] || l.plant_name || "(unnamed)")
-                             : "New plant: " + (pv["Plant name"] || l.plant_name || pv["Unit name"] || l.unit_name || "(unnamed)")) +
+                             : newPlantTitle(l, pv["Plant name"] || l.plant_name || pv["Unit name"] || l.unit_name || "(unnamed)")) +
             (n ? " (" + n + " unit" + (n === 1 ? "" : "s") + ")" : "");
         }
         // a dated step of the status timeline names itself (Baird 2026-12-23: the card for Motiva Port Arthur's undated pre-construction step had
@@ -2114,11 +2133,21 @@
           return "Status timeline: " + steps.map(function (c) { return c.replace(/^Milestone: /, "") + (pv[c] ? ", " + pv[c] : ""); }).join("; ");
         return l.column || "";
       },
-      lineWhere: function (l) { return l.kind === "checked" ? "" : rowLabel(l); },
-      // a "checked" line offers checked and hold for later instead of accept / hold / reject, and no suggest form
+      // the unit or plant a line sits on is named once: by its group heading, or by the card head on a plant without groups. Only a line under
+      // "other units" (a unit the plant no longer lists) names its own
+      lineWhere: function (l) {
+        var p = plants()[l._p];
+        return l.kind !== "checked" && l.kind !== "new_row" && lineUnit(l) && !unitOf(p, lineUnit(l)) ? rowLabel(l) : "";
+      },
+      // a card titled with its one field labels that field's row "value"; beside another value (an unchanged total) the row keeps its name
+      rowName: function (c, l) { 
+        var other = l && Object.keys(l.current || {}).some(function (k) { return k !== c && !/Data Source/.test(k) && !blankv(l.current[k]); });
+        return l && !other && !l.location && Object.keys(l.proposed_values || {}).length === 1 && c === l.column ? "value" : c;
+      },
+      // a "checked" line offers checked and hold for later instead of accept / hold / reject
       lineActions: function (l) {
         if (l.kind !== "checked") return null;
-        return {buttons: [["accept", "checked", "I looked at this plant and set its Last Updated and Research status in the database"], ["hold", "hold for later", "come back to this plant later"]], suggest: false};
+        return {buttons: [["accept", "checked", "I looked at this plant and set its Last Updated and Research status in the database"], ["hold", "hold for later", "come back to this plant later"]]};
       },
       decisionText: function (l) {
         if (l._autohold && cur(l) === "hold" && !l.decided_by) return "held by default: a minor change. Accept or reject it to decide it";
@@ -2138,11 +2167,10 @@
       },
       // lines grouped by unit when the plant has several units
       groupLines: function (p, keep) {
-        var multi = p.units.length > 1 || keep.some(function (l) { return lineUnit(l) === ""; }) && keep.some(function (l) { return lineUnit(l) !== ""; });
-        if (!multi) return null;
+        if (!grouped(p)) return null;
         var groups = [];
         var pw = keep.filter(function (l) { return lineUnit(l) === ""; });
-        if (pw.length) groups.push({label: "plant-wide", lines: pw});
+        if (pw.length) groups.push({label: "plant-wide" + (p.units.length > 1 ? " (" + p.units.length + " units)" : ""), lines: pw});
         p.units.forEach(function (u) {
           groups.push({label: unitText(u), lines: keep.filter(function (l) { return lineUnit(l) === u.gem_unit_id; })});
         });
@@ -2165,10 +2193,6 @@
       itemWhere: function (it) { return it.gem_unit_id ? unitText(unitOf(plants()[it._p], it.gem_unit_id), it.gem_unit_id) : "plant"; },
       itemClass: function (it) { return it.kind === "monitor" ? " watch-" + (it.monitor_kind || "existing_plant") + (isLead(it) ? " lead" : "") : ""; },
       kindClass: function (it) { return it.kind === "monitor" ? "watch" : ""; },
-      itemChips: function (it) {
-        return (isLead(it) ? chip("lead", "lead", "not enough yet to write the row; research further puts it on the next batch's briefs") + " " : "") +
-          groupChip(it) + (it.irp ? " " + irpChip(it) : "") + (it.merged_from ? " " + mergedChip(it) : "");
-      },
       itemFacts: function (it) {
         if (it.kind !== "monitor") {
           var h = verrBox(it);
@@ -2176,10 +2200,8 @@
           if (pv.length) h += '<div class="facts">' + pv.map(function (k) { return chip((k === "value" ? "" : k + ": ") + it.proposed_value[k], "single", "the researcher suggested this value without a source for it, so it is a question, not an edit"); }).join(" ") + "</div>";
           return h;
         }
-        var facts = [];
-        if (it.capacity_mw) facts.push(chip(it.capacity_mw + " MW"));
-        if (it.status) facts.push(chip(it.status));
-        if (it.tier && it.tier !== "untiered") facts.push(chip(it.tier + " confidence", it.tier, TIER_TIP[it.tier]));
+        var about = [it.capacity_mw && it.capacity_mw + " MW", it.status, it.tier && it.tier !== "untiered" && it.tier + " confidence"].filter(Boolean).join(" \u00b7 ");
+        var facts = about ? ["<span>" + esc(about) + "</span>"] : [];
         if (it.duplicate_of) {
           var first = A.ITEM_BY_KEY[it.duplicate_of];
           facts.push(chip("also staged in " + A.dirLabel(first ? first.dir : it.duplicate_of.split("::")[0]), "oo", "the same candidate was staged twice (an update batch and a discovery batch): decide it once, on the first copy, and give this one the same call"));
@@ -2193,7 +2215,7 @@
       itemGroup: {
         of: groupOf,
         order: function () { return (D().groups || []).map(function (g) { return String(g.id); }); },
-        label: function (g) { return groupLabel(g); }        // the group's words, as on the chips
+        label: function (g) { return groupLabel(g); }        // the group's words
       },
 
       // ---- the card ----
@@ -2213,7 +2235,7 @@
                 p.state && esc(p.state), k === "plant" && p.units.length && plural(p.units.length, "unit"),
                 k === "plant" && unitStatusText(p), k === "plant" && unitCapacityText(p),
                 noChanges(p) && (p.check_of ? "<b>units to check: nothing suggested for them</b>" : "<b>no suggested changes</b>"), p.to_check && !noChanges(p) && "<b>in development, not updated this cycle</b>",
-                k !== "watch" && !noChanges(p) && A.tierSummary(p), links.length && '<span class="xcards">' + links.join(" ") + "</span>",
+                links.length && '<span class="xcards">' + links.join(" ") + "</span>",
                 ];
       },
       // source tags beside every value (Dan O'Beirne 2026-12-18): one numbering per GEM plant across its edit, addition, watch and
@@ -2234,8 +2256,7 @@
       cardNote: function (p) { return cardKind(p) === "plant" ? [exceptionNote(p), bffNote(p)].filter(Boolean).join("<br>") : ""; },
       cardSub: function (p) {
         if (cardKind(p) !== "plant") return "";
-        var un = unitNames(p);
-        return un.length > 4 ? un.slice(0, 3).join(" / ") + " / +" + (un.length - 3) : un.join(" / ");
+        return !grouped(p) && p.units.length === 1 ? unitText(p.units[0]) : "";   // several units: the count is in the line below and each group heading names its unit
       },
       showPid: function (p) { return !(p.statewide || untracked(p)); },
       pidText: plantId,

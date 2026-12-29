@@ -1,4 +1,4 @@
-// The LNG tracker extension (trackers/lng/web/ext.js) in the stub page: linked pairs, the suggest form, the vocabularies, the header buttons and the rules it adds to the single-file store.
+// The LNG tracker extension (trackers/lng/web/ext.js) in the stub page: linked pairs, past suggestions, the vocabularies, the header buttons and the rules it adds to the single-file store.
 // Nothing here calls a push endpoint: the store stub has no network and the push button is never clicked.
 "use strict";
 var test = require("node:test");
@@ -86,23 +86,57 @@ test("the extension registers and the page boots on vessels", function () {
   });
 });
 
-test("a new row lists its filled columns in sheet order, then every ref in one sources table below them, with copy buttons and verdicts", function () {
+test("a new row lists its filled columns in sheet order, with the source tags of each value beside it, copy buttons and verdicts", function () {
   var P = page();
   return P.booted.then(function () {
     var A = P.app.api, hit = -1;
     A.cards().forEach(function (p, i) { if (p.pid === "c:a:7") hit = i; });
     A.S.pipe = hit; A.renderCard();
     var h = P.$("card").innerHTML;
-    assert.match(h, /<table class="rowdata">/);
-    // sheet order (Name before Price; Status, not in the sheet, goes last); a blank Price is left out; the refs follow every value, in the same order
-    var order = ["<td>Name</td>", "<td>Shipowner</td>", "<td>Status</td>", ">sources<", "<td>Name [ref]</td>", "<td>Shipowner [ref]</td>"];
+    assert.match(h, /<table class="rowdata withsrc">/);
+    // sheet order (Name before Price; Status, not in the sheet, goes last); a blank Price is left out; each value's links sit on its own row
+    var order = ["<td>Name</td>", "<td>Shipowner</td>", "<td>Status</td>"];
     var at = order.map(function (s) { return h.indexOf(s); });
     at.forEach(function (i, n) { assert.ok(i >= 0, order[n] + " present"); if (n) assert.ok(i > at[n - 1], order[n] + " after " + order[n - 1]); });
     assert.equal(h.indexOf("<td>Price</td>"), -1);
+    var owner = h.slice(h.indexOf("<td>Shipowner</td>")).split("</tr>")[0];
+    assert.match(owner, /class="stag stag-new" href="https:\/\/example.org\/o1"/, "the owner's link is a tag on the owner's row");
+    assert.match(owner, /class="stag stag-new" href="https:\/\/example.org\/o2"/);
+    assert.equal(h.indexOf(">sources<"), -1, "no second table repeats the links");
     assert.ok(h.indexOf('data-clip="Teekay"') > 0, "copy button on the value");
     assert.ok(h.indexOf('data-clip="https://example.org/o2"') > 0, "copy button on each link");
     assert.match(h, /href="https:\/\/example.org\/o1"/);
-    assert.match(h, /verified/);
+    assert.doesNotMatch(owner, /class="chip ok"/, "a link that passed carries no mark");
+  });
+});
+test("source tags say where the sheet holds a link: this cell, another column, or nowhere yet", function () {
+  var P = page();
+  return P.booted.then(function () {
+    var A = P.app.api, i = A.cards().findIndex(function (p) { return p.pid === "V1"; }), p = A.cards()[i], l = lineAt(A, "V1", "Price");
+    l.ref_column = "Price [ref]";
+    l.current_refs = ["https://www.kept.com/a"];
+    l.refs = [{url: "https://www.kept.com/a", verdict: "verified"}, {url: "https://www.other.com/b", verdict: "verified"}, {url: "https://www.fresh.com/c", verdict: "verified"}];
+    p.db_refs = {"https://www.kept.com/a": {"Price [ref]": ["V1"]}, "https://www.other.com/b": {"Shipowner [ref]": ["V1"]}};
+    A.reload({vessels: A.cards(), dirs: ["a"], batches: [], built: "", backend_pulled: "", header: []});
+    l = lineAt(A, "V1", "Price");
+    var h = P.app.hooks && P.app.hooks.lineBody ? P.app.hooks.lineBody(l) : (A.S.pipe = i, A.renderCard(), P.$("card").innerHTML);
+    assert.match(h, /class="stag stag-db" href="https:\/\/www\.kept\.com\/a"/);
+    assert.match(h, /class="stag stag-elsewhere" href="https:\/\/www\.other\.com\/b"/);
+    assert.match(h, /in sheet: Shipowner/);
+    assert.match(h, /class="stag stag-new" href="https:\/\/www\.fresh\.com\/c"/);
+    assert.doesNotMatch(h, /in db/);
+  });
+});
+test("a new vessel the sheet already has a row for shows none of its links as new", function () {
+  var P = page();
+  return P.booted.then(function () {
+    var A = P.app.api, i = A.cards().findIndex(function (p) { return p.pid === "c:a:7"; });
+    A.cards()[i].lines[0].flags = ["in_backend"];
+    A.reload({vessels: A.cards(), dirs: ["a"], batches: [], built: "", backend_pulled: "", header: []});
+    A.S.pipe = i; A.renderCard();
+    var h = P.$("card").innerHTML;
+    assert.match(h, /stag-db/);
+    assert.doesNotMatch(h, /stag-new/);
   });
 });
 test("a line from an applied batch is an accept, not undecided, and nothing is saved for it", function () {
@@ -140,63 +174,12 @@ test("Name and Other names are decided together; Price and Price currency are as
   });
 });
 
-test("a value line takes a suggest; a new row, a ref line and a ref-only line do not", function () {
+test("no line offers a suggest button, and a call needs one of accept, hold and reject", function () {
   var P = page();
   return P.booted.then(function () {
-    var A = P.app.api, T = P.ctx.ReviewApp.tracker || null;
-    function can(l) { return A.lineActions ? A.lineActions(l).suggest : null; }
-    var fill = lineAt(A, "V1", "Price");
-    assert.ok(fill && lineAt(A, "V1", "Status") && lineAt(A, "V1", "Capacity [ref]"));
-    if (A.lineActions) {
-      assert.equal(can(fill), true);
-      assert.equal(can(lineAt(A, "V1", "Status")), false);
-      assert.equal(can(lineAt(A, "V1", "Capacity [ref]")), false);
-      assert.equal(can(A.LINES.filter(function (l) { return l.kind === "new_row"; })[0]), false);
-    }
-  });
-});
-
-test("the suggest form needs a value and a note, refuses the proposed value, then saves the kind and refs", function () {
-  var P = page();
-  return P.booted.then(function () {
-    var A = P.app.api, price = lineAt(A, "V1", "Price"), form = null, parts = {};
-    var doc = P.ctx.document, make = doc.createElement;
-    doc.createElement = function (tag) {
-      var e = make(tag);
-      e.querySelector = function (sel) { return parts[sel] || (parts[sel] = stub.element(sel)); };
-      if (tag === "form") form = e;
-      return e;
-    };
-    P.$("line-" + price._i).querySelector = function () { return stub.element("controls"); };
-    A.openSuggest(price);
-    assert.ok(form);
-    assert.match(form.innerHTML, /lng-sv/);
-    var err = function () { return form.querySelector(".sv-err").textContent; };
-    function go() { form.onsubmit({preventDefault: function () {}}); }
-    function set(v, n, r, k) {
-      form.querySelector(".lng-sv").value = v; form.querySelector(".lng-sn").value = n; form.querySelector(".lng-sr").value = r;
-      form.querySelector("input[name=lng-kind]:checked").value = k;
-    }
-    set("", "n", "", "value"); go();
-    assert.equal(err(), "a suggestion needs a value");
-    set("120", "", "", "value"); go();
-    assert.equal(err(), "a suggestion needs a note");
-    set("100", "n", "", "value"); go();
-    assert.match(err(), /proposed value/);
-    set("120", "n", "https://example.org/a\nnot-a-url", "value"); go();
-    assert.equal(err(), "not a URL: not-a-url");
-    assert.equal(P.saved.length, 0);
-    set("120", "yard says so", "https://example.org/a, https://example.org/b", "cosmetic"); go();
-    return tick().then(function () {
-      assert.equal(P.saved.length, 1);
-      var r = P.saved[0][0];
-      assert.equal(r.decision, "suggest");
-      assert.equal(r.suggested_value, "120");
-      assert.equal(r.suggest_kind, "cosmetic");
-      assert.deepEqual(r.suggested_refs, ["https://example.org/a", "https://example.org/b"]);
-      assert.equal(price.suggest_kind, "cosmetic");
-      assert.deepEqual(plain(price.suggested_refs), ["https://example.org/a", "https://example.org/b"]);
-    });
+    var A = P.app.api;
+    A.LINES.forEach(function (l) { assert.deepEqual(plain(A.lineActions(l).buttons.map(function (b) { return b[0]; })), ["accept", "hold", "reject"]); });
+    A.cards().forEach(function (p, i) { A.selectPipe(i); assert.doesNotMatch(P.$("card").innerHTML, /data-suggest|b-suggest|>suggest</); });
   });
 });
 
@@ -264,7 +247,7 @@ test("the store records the kind and refs on a suggest, empty on anything else, 
   });
 });
 
-test("a link's verdict gets the same marks as the other trackers: a cell gate pass is a check, a URL log entry is only page read", function () {
+test("a link's verdict gets the same marks as the other trackers: a cell gate pass is unmarked, a URL log entry is only page read", function () {
   var P = page();
   return P.booted.then(function () {
     var A = P.app.api, hit = -1;
@@ -274,7 +257,11 @@ test("a link's verdict gets the same marks as the other trackers: a cell gate pa
       A.S.pipe = hit; A.renderCard();
       return P.$("card").innerHTML;
     }
-    assert.match(show("PASS (live row 6: value '126750': OK (shipvault_api))"), /class="chip ok"[^>]*>✓</);
+    // the link's own tag in the proposed column, up to the next tag: the card's other links keep their marks
+    function own(h) { return h.split('class="stagw"').filter(function (s) { return s.indexOf('href="https://example.org/n"') >= 0; }).join(""); }
+    var passed = own(show("PASS (live row 6: value '126750': OK (shipvault_api))"));
+    assert.ok(passed, "the link is on the card");
+    assert.doesNotMatch(passed, /class="stag-mark"|>✓<|>unchecked</);
     var h = show("PASS (URL log)");
     assert.match(h, />page read</);
     assert.doesNotMatch(h, /PASS \(URL log\)<\/span>/);
@@ -293,7 +280,7 @@ test("the how-to and keyboard text are the LNG page's own: the sheet, the push, 
     var h = P.$("dialog").innerHTML;
     assert.match(h, /<h3>how this works<\/h3>/);
     assert.match(h, /push changes/);
-    assert.match(h, /in the backend/);
+    assert.match(h, /in the sheet/);
     assert.match(h, /Name<\/b> and <b>Other names<\/b> are decided together/);
     assert.doesNotMatch(h, /actions workbook|Major \/ minor/);
     P.$("dialog").open = false;
@@ -301,7 +288,7 @@ test("the how-to and keyboard text are the LNG page's own: the sheet, the push, 
     h = P.$("dialog").innerHTML;
     assert.doesNotMatch(h, /<kbd>i<\/kbd>/);
     assert.match(h, /notes and record/);
-    assert.match(h, /Cmd\/Ctrl\+Enter saves/);
+    assert.match(h, /show \/ hide the sources for this vessel/);
     assert.ok(A, "api");
   });
 });
@@ -321,11 +308,6 @@ test("the line kinds read as what the line does to the cell, and the kind filter
     assert.match(opts, /value="ref"[^>]*>source link only \(/);
     assert.doesNotMatch(opts, /value="delete"/, "a kind the dataset does not have is left out");
     var lng = P.ctx.ReviewApp.tracker || {};
-    var can = A.lineActions ? function (l) { return A.lineActions(l).suggest; } : null;
-    if (can) {
-      assert.equal(can(line("V1", "Price", {kind: "change", current: "unknown"})), true);
-      assert.equal(can(line("V1", "Price", {kind: "delete", proposed: ""})), true);
-    }
     assert.ok(lng, "tracker");
   });
 });
@@ -344,7 +326,7 @@ test("the queue badge counts what is left to decide, with the row, yard and owne
     A.S.pipe = hit; A.renderCard();
     var h = P.$("card").innerHTML;
     assert.doesNotMatch(h, /pre-filled|lng-why|How sure|Sources to open/);
-    assert.match(h, /<summary>researcher notes<\/summary>/);
+    assert.match(h, /<summary>notes<\/summary>/);
     assert.equal((h.match(/the yard release prints the price/g) || []).length, 1);
     assert.match(h, /the yard release prints the price\nthe sister ship carries the same figure/);
     assert.doesNotMatch(h, /a live page states the value|<span class="k">(grade|record)<\/span>|default accept/);

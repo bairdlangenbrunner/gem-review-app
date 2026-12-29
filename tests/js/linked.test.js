@@ -1,4 +1,4 @@
-// The core's linked pairs, "undo last", bulk over the filtered set, click to filter and the tracker suggest form.
+// The core's linked pairs, "undo last", bulk over the filtered set, click to filter, and past suggestions (the suggest button is gone).
 // app.js is loaded whole in the stub page (stub_page.js); the store keeps what it is asked to save and hands the records back the way a store does.
 "use strict";
 var test = require("node:test");
@@ -16,9 +16,6 @@ var TRACKER = [
   "    if (!pair) return [];",
   "    var p = A.cards()[l._p].lines.filter(function (x) { return x.column === pair[0]; })[0];",
   "    return p ? [{line: p, strict: pair[1]}] : [];",
-  "  },",
-  "  suggestForm: function (l, prior) {",
-  "    return {html: '<textarea class=\"x-v\"></textarea>', read: function (f, l) { var v = f._v; return v ? {suggested_value: v, suggest_kind: 'value', note: 'n'} : 'give a value'; }};",
   "  }",
   "}; });"
 ].join("\n");
@@ -194,29 +191,21 @@ test("click to filter puts the value in the search box, or in the named filter",
   });
 });
 
-test("a tracker suggest form: its read says what is wrong, or gives the fields to save", function () {
+test("no suggest button on any line; a past suggestion still shows, counts as decided, and undo last puts it back", function () {
   var P = page();
   return P.booted.then(function () {
-    var A = P.app.api, price = lineAt(A, "V1", "Price"), form = null;
-    var doc = P.ctx.document, make = doc.createElement;
-    doc.createElement = function (tag) {
-      var e = make(tag), parts = {};
-      e.querySelector = function (sel) { return parts[sel] || (parts[sel] = stub.element(sel)); };
-      if (tag === "form") form = e;
-      return e;
-    };
-    P.$("line-" + price._i).querySelector = function () { return stub.element("controls"); };
-    A.openSuggest(price);
-    assert.ok(form, "the form is built");
-    assert.match(form.innerHTML, /x-v/);
-    form.onsubmit({preventDefault: function () {}});
-    assert.equal(form.querySelector(".sv-err").textContent, "give a value");
-    assert.equal(P.saved.length, 0);
-    form._v = "180000000";
-    form.onsubmit({preventDefault: function () {}});
-    return tick().then(function () {
-      assert.deepEqual(P.saved[0], [{key: price.key, decision: "suggest", suggested_value: "180000000", suggest_kind: "value", note: "n"}]);
-      assert.equal(A.S.history.length, 1);
-    });
+    var A = P.app.api, price = lineAt(A, "V1", "Price");
+    assert.equal(A.openSuggest, undefined);
+    assert.doesNotMatch(P.$("f-decision").innerHTML, /value="suggest"/, "the filter leaves it out when no line has one");
+    assert.doesNotMatch(P.$("card").innerHTML, /data-suggest|b-suggest|>suggest</);
+    price.decision = "suggest"; price.reviewed = true; price.decided_by = "RR"; price.suggested_value = "180000000"; price.suggest_kind = "value"; price.decision_note = "n";
+    A.refilter(true);
+    assert.equal(A.settled(price), true);
+    assert.match(A.decisionText(price), /^suggested: 180000000 by RR/);
+    assert.match(P.$("f-decision").innerHTML, /value="suggest"[^>]*>suggested \(1\)/);
+    return A.save(price, {key: price.key, undo: true}, false);
+  }).then(tick).then(function () { P.app.api.undoLast(); return tick(); }).then(function () {
+    var r = P.saved[P.saved.length - 1][0];
+    assert.equal(r.decision, "suggest"); assert.equal(r.suggested_value, "180000000"); assert.equal(r.suggest_kind, "value"); assert.equal(r.via, "undo");
   });
 });

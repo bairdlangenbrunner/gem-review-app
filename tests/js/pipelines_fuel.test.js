@@ -108,3 +108,21 @@ test("the select-all button ticks every fuel, then clears them all", function ()
     assert.equal(A.S.visible.length, Object.keys(CARDS).length);
   });
 });
+
+test("the card header names the fuel in the sheet's words, between country and status", function () {
+  var P = page();
+  return P.booted.then(function () {
+    var A = P.app.api, all = A.cards();
+    all.forEach(function (p) { p.country = "Canada"; p.status = "operating"; });
+    function header(pid) {
+      A.S.pipe = all.findIndex(function (p) { return p.pid === pid; });
+      A.renderCard();
+      return /<div class="ctx">(.*?)<\/div>/.exec(P.$("card").innerHTML)[1];
+    }
+    [["M2", "NGL, oil products"], ["G2", "gas and hydrogen"], ["G3", "gas"], ["O2", "not recorded"]].forEach(function (c) {
+      assert.ok(header(c[0]).indexOf("<span>Canada</span><span>fuel: " + c[1] + "</span><span>status: operating</span>") >= 0, c[0]);
+    });
+    all[0].name_card = {cells: 1, pids: 1, clears: 0, basis: [], entity_id: [], aliases: []};
+    assert.doesNotMatch(header(all[0].pid), /fuel:/, "an owner spelling has no fuel");
+  });
+});

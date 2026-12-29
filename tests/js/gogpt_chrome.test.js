@@ -123,8 +123,8 @@ test("the card head carries the copy for Chrome button; clicking it copies the p
     assert.doesNotMatch(t, /added on the new/);
     // the held and undecided changes are off limits; the missing entity is named, the existing one is not
     assert.match(t, /NOT INCLUDED: leave these alone, they were not accepted: Unit 3 \(G2\) Start year \(held\); Unit 3 \(G2\) Capacity \(MW\) \(not decided yet\)\.\n\n/);
-    assert.match(t, /ENTITIES: Bobcat Holdings LLC \(parent\) is not in GEM's entity list yet\.\n\n/);
-    assert.doesNotMatch(t, /Interstate Power and Light Co \(owner\)/);
+    // a company that only a question names (Bobcat Holdings LLC) is not in the message at all
+    assert.doesNotMatch(t, /Bobcat Holdings/);
     // the read-back format is on the instructions page
     assert.match(t, /WHEN DONE\nReload the page and reply with the read-back in section 11 of the instructions page, one JSON object per record id, one per validation fix, and the VALIDATION line\.[^\n]*VALIDATION CHECK: 1 of 1 plants read no errors[^\n]*\nDo not write DONE while a Validation Report item is open[^\n]*\nWhen everything is finished, end your last reply with the word DONE on its own line\. If you are waiting on the researcher, do not write it yet\.\n$/);
     assert.equal(t, P.app.chromeText(A.cards()[A.S.pipe]));
@@ -310,33 +310,36 @@ test("the run message: one opening, the database, each plant's accepted changes,
   });
 });
 
-test("a run on the suggestions tab leaves out plants waiting for an entity, new units and new plants, watch cards, held changes and plants the filters hide", function () {
+test("a run on the suggestions tab leaves out new units and new plants, watch cards, held changes and plants the filters hide", function () {
   var P = page(dataset());
   return P.booted.then(function () {
     var A = P.app.api;
     A.FS.status = []; A.FS.decision = ""; A.S.hideDone = false; A.refilter(true);
     var run = P.app.chromeRun(0, false);
-    // A company the database lacks holds back only a change that names it (Baird 2026-12-23). Bobcat Holdings LLC is named by no change
-    // (as when a question brought the company up), so nothing waits and the owner change, which names a company GEM has, goes.
     assert.deepEqual(stub.plain(run.picked.map(function (x) { return x.p.name; })), ["Bobcat Energy Center", "Quiet station"]);
-    assert.equal(run.waiting.length, 0);
     assert.equal(run.creates, 0, "the suggestions tab lists no card of new units or plants");
-    // a change that names the missing company waits, and the plant's other changes still go
+    // a company GEM does not have holds nothing back: the side panel creates it (Baird 2026-12-28)
     var own = A.cards()[find(A, "L100001062090")].lines.filter(function (l) { return l.record_id === "L100001062090:plant:owner-s"; })[0];
-    var was = own.proposed_values["Owner(s)"];
-    own.proposed_values["Owner(s)"] = "Bobcat Holdings LLC [100%]";
+    var was = [own.proposed_values["Owner(s)"], own.reverified];
+    own.proposed_values["Owner(s)"] = "Bobcat Holdings LLC [50%]; NAES Corporation [30%]; Microsoft [15%]; City of Bobcat [5%]";
+    own.reverified = false;
+    own.owner_check = {"Bobcat Holdings LLC": {act: "create", name: "Bobcat Holdings", type: "LLC", etype: "legal entity", related: [{id: "E3", gem: "Bobcat Mining Ltd"}]},
+                       "NAES Corporation": {act: "use", id: "E1", gem: "NAES Corp"},
+                       "Microsoft": {act: "ask", name: "Microsoft", type: "", etype: "legal entity", why: "GEM has more than one entity with this name", near: [{id: "E4", gem: "Microsoft Corp"}, {id: "E5", gem: "Microsoft Corporation"}]}};
     run = P.app.chromeRun(0, false);
-    assert.deepEqual(stub.plain(run.waiting.map(function (w) { return [w.p.name, w.held, w.whole]; })), [["Bobcat Energy Center", 1, false]]);
-    assert.equal(run.picked[0].lines.indexOf(own), -1);
-    assert.ok(run.picked[0].lines.length);
-    assert.match(openRun(P), /Owner and operator changes, and new plants or units that name the company as owner or operator, are left out until the company is created in the database: <b>Bobcat Energy Center<\/b> needs Bobcat Holdings LLC \(parent\), so its 1 ownership change stays behind and its other changes go/);
+    assert.ok(run.picked[0].lines.indexOf(own) >= 0, "the ownership change goes");
+    var t = P.app.chromeRunText(run.picked, false);
+    assert.equal(t.split("OWNERS AND OPERATORS: USE THE ONE GEM HAS, OR CREATE IT").length, 2, "the steps are given once");
+    assert.match(t, /\nAPPROVED: NEW OWNERS AND OPERATORS TO CREATE\nI approve creating these 2 companies as new entities in the GEM project database at https:\/\/gem-project-db\.herokuapp\.com, [^\n]*:\n- Bobcat Holdings \(Legal Entity Type: LLC\)\n- City of Bobcat\nPasting this message is my approval\./, "each new company is approved by name, a possible duplicate and a company GEM has are not");
+    assert.match(t, /- Bobcat Holdings LLC: not in GEM\. [^\n]*create it: Name "Bobcat Holdings", Legal Entity Type LLC\. These have a similar name[^\n]*Bobcat Mining Ltd \(E3\)/);
+    assert.match(t, /- NAES Corporation: in GEM already\. Use the entity shown as NAES Corp \(E1\)\. Do not create one\./);
+    assert.match(t, /- Microsoft: possible duplicate\. [^\n]*Microsoft Corp \(E4\), Microsoft Corporation \(E5\)\. Ask me which it is before you use or create anything\./);
+    assert.match(t, /- City of Bobcat: not looked up yet\./);
+    var d = openRun(P);
+    assert.match(d, /2 companies in this run are not in GEM\u2019s entity list\.[^<]*<b>Bobcat Holdings<\/b> \(LLC\), <b>City of Bobcat<\/b>/);
+    assert.match(d, /asks you about 1 possible duplicate: <b>Microsoft<\/b> against Microsoft Corp \(E4\)/);
     P.$("dialog").close && P.$("dialog").close();
-    // the lookup text "found no match" means the company is missing, though it holds the word "found"
-    var ent = A.cards()[find(A, "L100001062090")].items[0];
-    ent.lookup_result = "entity_lookup.py found no match for Bobcat Holdings.";
-    assert.equal(P.app.chromeRun(0, false).waiting.length, 1);
-    own.proposed_values["Owner(s)"] = was;
-    ent.lookup_result = "Existing entity, reuse it.";
+    own.proposed_values["Owner(s)"] = was[0]; own.reverified = was[1]; delete own.owner_check;
     run = P.app.chromeRun(0, false);
     assert.equal(run.picked.length, 2);
     var ids = stub.plain(run.picked[0].lines.map(function (l) { return l.record_id; })).sort();
@@ -349,7 +352,7 @@ test("a run on the suggestions tab leaves out plants waiting for an entity, new 
   });
 });
 
-test("on the new tab a run takes the cards of new units and new plants: a new plant's project is created by the side panel, and one that names a missing owner waits", function () {
+test("on the new tab a run takes the cards of new units and new plants: a new plant's project is created by the side panel, and so is an owner GEM does not have", function () {
   var P = page(dataset());
   return P.booted.then(function () {
     var A = P.app.api, copied = [];
@@ -374,13 +377,8 @@ test("on the new tab a run takes the cards of new units and new plants: a new pl
     // copied once, so the next run has nothing; a practice run opens the test database's front page
     assert.equal(P.app.chromeRun(5, false).picked.length, 0);
     assert.match(P.app.chromeRunText(P.app.chromeRun(5, true).picked, true), /1\. Open https:\/\/testdata2-gem-project-db-9960d182aa9b\.herokuapp\.com\/\n/);
-    // a new plant whose owner the database does not have yet waits whole
-    var card = A.cards()[find(A, "new:severn-barge-station")];
-    card.items.push({key: "a::x:entity:acme", record_id: "x:entity:acme", pid: card.pid, dir: "a", kind: "entity", gem_unit_id: "", unit_name: "", entity_name: "Acme Power LLC", role: "owner",
-                     lookup_result: "No match in the entity list.", links: [], verifications: {}, notes: "", call: null, call_note: "", group: 1, group_label: "status", checks: [19], pm: false, irp: false});
-    run = P.app.chromeRun(5, true);
-    assert.deepEqual(stub.plain(run.picked.map(function (x) { return x.p.pid; })), ["L100001062090#add"]);
-    assert.deepEqual(stub.plain(run.waiting.map(function (w) { return [w.p.name, w.whole]; })), [["Severn barge station", true]]);
+    // a new plant whose owner the database does not have goes too, with the steps to create it
+    assert.match(t, /OWNERS AND OPERATORS ON THIS PLANT[^\n]*\n- Acme Power LLC: not looked up yet\./);
   });
 });
 

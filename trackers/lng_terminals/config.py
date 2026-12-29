@@ -7,7 +7,7 @@ from pathlib import Path
 
 from review_core.config import TrackerConfig
 
-LINE_KINDS = ("new_terminal", "new_unit", "status", "timeline", "location", "value", "captive", "sources")
+LINE_KINDS = ("new_terminal", "new_unit", "status", "timeline", "location", "value", "captive", "sources", "checked")
 ITEM_KINDS = ("concern", "fsru", "captive", "entity", "wiki", "monitor")
 ITEM_CALLS = {
     "concern": ("confirmed", "dismissed", "needs_research"),

@@ -140,9 +140,9 @@ code { font-family: ui-monospace, Menlo, monospace; font-size: 14px; overflow-wr
 .card { background: var(--pane); overflow-y: auto; overflow-x: hidden; padding: 16px 24px 80px; font-variant-numeric: tabular-nums; }
 .card > * { max-width: none; }
 .card h2 { margin: 0 0 2px; font-size: 22px; line-height: 1.25; }
-.card h2 .pid { font-weight: 400; color: var(--muted); font-size: 16px; margin-right: 8px; cursor: pointer; }
+.card .ctx .pid { cursor: pointer; }      /* the id, first on the line under the name; a click copies it */
 .card h2 .hseg { font-weight: 400; color: var(--muted); margin-left: 10px; }
-.card h2 .pid:hover, .card h2 .pid:active { text-decoration: underline; }
+.card .ctx .pid:hover, .card .ctx .pid:active { text-decoration: underline; }
 .card .ctx { color: var(--muted); font-size: 14px; margin-bottom: 4px; display: flex; flex-wrap: wrap; gap: 2px 14px; align-items: baseline; }
 .card .cnote { font-size: 14px; margin: 2px 0 6px; }
 .card .ctx2 { color: var(--muted); font-size: 13px; margin-bottom: 14px; }
@@ -185,12 +185,12 @@ table.pair .newv { font-size: 15px; padding: 1px 6px; }
 .newref { padding: 1px 6px; border-radius: 4px; }
 .newref a { color: inherit; }
 .tag { display: inline-block; font-size: 11.5px; font-weight: 600; letter-spacing: .03em; text-transform: lowercase; padding: 0 6px; border-radius: 4px; border: 1px solid currentColor; white-space: nowrap; }
-.tag-fill, .tag-add { color: var(--accept); }
+.tag-add { color: var(--accept); }
 .tag-add { background: color-mix(in srgb, var(--accept) 16%, transparent); }
 :root { --chg: #1e3f8a; --chg-ink: #ffffff; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --chg: #3f73d9; --chg-ink: #ffffff; } }
 :root[data-theme="dark"] { --chg: #3f73d9; --chg-ink: #ffffff; }
-.tag-change, .tag-replace { color: var(--chg-ink); background: var(--chg); border-color: var(--chg); }
+.tag-replace { color: var(--chg-ink); background: var(--chg); border-color: var(--chg); }
 .tag-characters { color: var(--t-rev-ink); }
 .charnote { font-size: 12.5px; color: var(--muted); margin-top: 4px; }
 .tag-clear, .tag-drop { color: var(--reject); text-decoration: line-through; }
@@ -239,7 +239,6 @@ details .dtxt:first-of-type { margin-top: 8px; }
 .line .controls .b-accept[aria-pressed="true"] { background: var(--accept); border-color: var(--accept); color: var(--panel); font-weight: 600; }
 .line .controls .b-hold[aria-pressed="true"] { background: var(--hold); border-color: var(--hold); color: var(--panel); font-weight: 600; }
 .line .controls .b-reject[aria-pressed="true"] { background: var(--reject); border-color: var(--reject); color: var(--panel); font-weight: 600; }
-.line .controls .b-suggest[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--panel); font-weight: 600; }
 
 .chip { display: inline-block; font-size: 13px; line-height: 1.5; padding: 0 8px; border-radius: 10px; white-space: nowrap; border: 1px solid var(--line); color: var(--muted); }
 .chip.high { background: var(--t-high); color: var(--t-high-ink); border-color: transparent; }
@@ -254,7 +253,6 @@ details .dtxt:first-of-type { margin-top: 8px; }
 .chip.warn { color: var(--warn); border-color: var(--warn); }
 .chip.oo { color: var(--accent); border-color: var(--accent); }
 .chip.major { color: var(--hold); border-color: var(--hold); font-weight: 600; }
-.chip.minor { color: var(--muted); border-color: var(--line); }
 
 table.rowdata { border-collapse: collapse; font-size: 14px; margin: 6px 0; width: 100%; table-layout: fixed; }
 table.rowdata td { border-top: 1px solid var(--line); padding: 4px 8px; vertical-align: top; overflow-wrap: anywhere; }
@@ -303,8 +301,9 @@ a.only:hover { color: var(--accent); border-bottom-style: solid; }
 .line .controls button[disabled] { opacity: .4; cursor: default; }
 
 /* bulk bar, card tabs, item calls */
-.card .headrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; }
-.card .headrow h2 { flex: 1 1 18rem; min-width: 0; overflow-wrap: anywhere; }
+.card .headrow { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px 16px; }
+.card .headmain { flex: 1 1 18rem; min-width: 0; }      /* the name and the line under it, so the id stays under the name when the buttons wrap */
+.card .headrow h2 { overflow-wrap: anywhere; }
 .card .bulkbtns { flex: 0 0 auto; margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .card .bulkbtns button { white-space: nowrap; }
 .tabs { display: flex; gap: 4px; margin: 10px 0 6px; border-bottom: 1px solid var(--line); }
@@ -340,17 +339,11 @@ dialog kbd { background: var(--sel); border-color: color-mix(in srgb, var(--acce
 .sumtab th, .sumtab td { padding: 2px 14px 2px 0; text-align: left; }
 .sumtab td.num, .sumtab th:not(:first-child) { text-align: right; }
 
-.line .controls .b-suggest { color: inherit; }
-.sform { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; padding: 8px; border: 1px dashed var(--muted, #888); border-radius: 6px; }
-.sform label { display: flex; align-items: center; gap: 6px; font-size: 13px; }
-.sform .sv { min-width: 26em; } .sform .sn { min-width: 16em; } .sform .sr { min-width: 22em; }
-.sform .sv-err { color: var(--t-low-ink); }
-.sform .sv-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: 100%; }
-.sform textarea { font: inherit; min-width: 26em; max-width: 100%; }
 .toast .toast-act { margin-left: 8px; padding: 2px 8px; }
 a.only { color: inherit; text-decoration: underline dotted; text-underline-offset: 3px; cursor: pointer; }
 a.only:hover { text-decoration-style: solid; }
 .fbulk { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+.fbulk[hidden] { display: none; }   /* the display above beats the hidden attribute */
 .card h3.allitems { margin: 26px 0 0; font-size: 17px; border-top: 2px solid var(--line); padding-top: 10px; }
 .card h2 a.only { border-bottom-width: 1px; }
 /* change-type colors in the pair table: new (fill / added ref) green, changed amber, cleared red */
@@ -376,7 +369,7 @@ table.pair tr.ref td:nth-child(2) a { color: var(--muted); }
   background: var(--pane); border-bottom: 1px solid var(--edge); }
 .cardhead > * { max-width: none; }
 .cardhead .tabs { margin-bottom: 0; border-bottom: 0; }
-.card .line, .card .item, .card .segdiv { scroll-margin-top: 150px; }
+.card .line, .card .item, .card .segdiv, .card .srclegend, .card .srclegend > summary { scroll-margin-top: 150px; }
 
 /* named themes: JS sets data-theme to <palette>-<mode>. Last in the file: equal specificity to the system-dark rule above, so they win. */
 :root[data-theme="solarized-light"] {
@@ -711,3 +704,115 @@ button:not(:disabled):not(.copybtn):active, .cdrop summary:active, .cdrop .cmenu
   background: color-mix(in srgb, var(--accent) 30%, var(--panel)); border-color: var(--accent); color: var(--ink);
 }
 .cdrop .cmenu label.check:not(.none):hover { border-radius: 4px; cursor: pointer; }
+
+/* source tags (T.sourceTags): a source column beside the values, one short tag per link ("epa-1"), filled when the link is new
+   to the database, outlined when the cell already holds it, dashed when the database holds it under another field.
+   A quiet slate blue, mixed from the theme, so the values stay the loudest thing in a row (Baird 2026-12-27) */
+.srcs, .stagw, a.stag, .stag-where, table.srctab { --stag: color-mix(in srgb, var(--accent) 40%, var(--muted)); }
+table.pair.withsrc:not(.units) th:nth-child(1) { width: 25%; }
+table.pair.withsrc:not(.units) th:nth-child(2) { width: 25%; }
+table.pair.withsrc:not(.units) th:nth-child(4) { width: 7em; }   /* room for "re-verified" */
+table.rowdata.withsrc td:first-child { width: 22%; }
+table.rowdata.withsrc td:nth-child(3) { width: 48%; }
+td.s { font-size: 13px; }
+.srcbox { container-type: inline-size; }   /* on a box inside the cell: a table cell itself cannot be measured */
+/* one source per line, its parts lined up down the cell: tag, copy, check, where the database has it */
+.srcs { display: grid; grid-template-columns: max-content max-content max-content minmax(0, 1fr); gap: 4px 6px; white-space: normal; }
+.srcs .stagw { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; }
+.srcs .stag-mark { grid-column: 3; grid-row: 1; }
+.srcs .stag-where { grid-column: 4; grid-row: 1; min-width: 0; overflow-wrap: anywhere; }
+.stag-mark .chip.ok { border-color: transparent; padding: 0 2px; }
+.stag-backs { display: block; color: var(--muted); font-weight: 400; }
+table.pair tr.ref li.srcbox { margin: 0; }
+/* in a narrow cell each source keeps "new" or the database note beside its tag, and only a note that does not fit drops under it (Baird 2026-12-28) */
+@container (max-width: 420px) {
+  .srcs { grid-template-columns: minmax(0, 1fr); }
+  .srcs .stagw { display: flex; flex-wrap: wrap; gap: 1px 6px; }
+}
+a.stag { display: inline-block; font: 500 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; text-decoration: none; border-radius: 4px;
+  padding: 0 6px; border: 1px solid color-mix(in srgb, var(--stag) 40%, var(--panel)); color: var(--stag); white-space: nowrap; }
+a.stag-new { background: color-mix(in srgb, var(--stag) 13%, var(--panel)); }
+a.stag-db { background: transparent; }
+a.stag-elsewhere { background: transparent; border-style: dashed; border-color: var(--stag); }
+a.stag:hover { text-decoration: underline; }
+.stag-saved { font-weight: 400; font-size: 11px; margin-left: 4px; }
+.stag-where { color: var(--muted); font-size: 12px; }
+.stag-where.new { color: var(--stag); font-weight: 600; }
+.stagw .copybtn { min-height: 0; padding: 0 2px; }
+/* the list at the top of a card: a fold like the item groups, opening to a panel like a change card */
+details.srclegend { margin: 12px 0; }
+details.srclegend > summary { width: fit-content; }
+details.srclegend > summary .n { color: color-mix(in srgb, var(--ink) 82%, var(--panel)); }   /* on the gray pane, as in the card head */
+.srcpanel { background: var(--panel); border: 1px solid var(--edge, var(--line)); border-radius: 8px; padding: 14px 24px; margin: 8px 0 16px; box-shadow: 0 2px 8px rgba(0,0,0,.32); }
+.srcpart { font-weight: 600; font-size: 14.5px; padding: 0 8px; }
+.srcpart .n { color: var(--muted); font-weight: 400; }
+table.srctab + .srcpart { margin-top: 18px; }
+table.srctab { border-collapse: collapse; width: 100%; margin: 4px 0; font-size: 14px; }
+table.srctab td { padding: 5px 8px; vertical-align: baseline; overflow-wrap: anywhere; border-top: 1px solid var(--line); }
+table.srctab td:first-child { width: 1%; white-space: nowrap; overflow-wrap: normal; }   /* as wide as the longest tag */
+table.srctab td.stag-where { width: 34%; font-size: 13px; }
+/* phone: the sources drop under the value they back, at full width, and the list at the top stacks */
+@media (max-width: 760px) {
+  .srcpanel { padding: 12px 14px; }
+  .srcpart { padding: 0; }
+  table.srctab tr, table.rowdata.withsrc tr { display: block; border-top: 1px solid var(--line); padding: 4px 0; }
+  table.srctab td, table.srctab td:first-child, table.srctab td.stag-where { display: block; width: auto; border-top: 0; padding: 1px 0; }
+  table.rowdata.withsrc td, table.rowdata.withsrc td:first-child, table.rowdata.withsrc td:nth-child(3) { display: block; width: auto; border-top: 0; padding: 1px 0; }
+  table.pair.withsrc, table.pair.withsrc tbody { display: block; }
+  table.pair.withsrc:not(.units) thead { display: none; }
+  table.pair.withsrc tr { display: block; border-top: 1px solid var(--line); padding: 4px 0; }
+  table.pair.withsrc td, table.pair.withsrc td.t { display: block; border-top: 0; padding: 1px 0; text-align: left; }
+  table.pair.withsrc td:empty { display: none; }
+  table.pair.withsrc tr:not(.note) td:nth-child(2)::before { content: "now: "; color: var(--muted); font-size: 12.5px; }
+  table.pair.withsrc tr:not(.note) td:nth-child(3)::before { content: "proposed: "; color: var(--muted); font-size: 12.5px; }
+}
+
+/* ---- color and hierarchy (Baird 2026-12-28) ----
+   Blue is for links, the selected card and accept. Green, yellow and red are for confidence only. Everything else is neutral.
+   Every tracker (Baird 2026-12-28). It comes last in the file, so it wins over the older rules above; a theme only sets variables. */
+:root { --rule: color-mix(in srgb, var(--ink) 38%, var(--panel)); --solid: color-mix(in srgb, var(--ink) 78%, var(--panel)); }
+/* header and filters */
+.top { background: color-mix(in srgb, var(--ink) 9%, var(--bg)); }
+.filters { background: color-mix(in srgb, var(--ink) 4%, var(--bg)); }
+.scope .cbox, .cdrop summary { background: var(--panel); border-color: var(--rule); }
+.scope .cbox.off { border-color: var(--line); }
+.chip.on { border-color: var(--rule); }
+.hide-done input:checked { background: var(--solid); border-color: var(--solid); }
+.fbtns button[aria-expanded="true"], .rmap-bar button[aria-pressed="true"], .rpair-bar button[aria-pressed="true"] { border-color: var(--ink); color: var(--ink); }
+.who .cmenu button[aria-checked="true"] { background: color-mix(in srgb, var(--ink) 10%, var(--panel)); }
+.who .cmenu button:hover, .who .cmenu a:hover { border-color: var(--rule); }
+button:not(:disabled):not(.copybtn):hover, .cdrop summary:hover, .cdrop .cmenu label.check:not(.none):hover, .tabs button:not([aria-selected="true"]):hover, a.ghost:hover, a.only:hover {
+  background: color-mix(in srgb, var(--ink) 9%, var(--panel)); border-color: var(--rule); color: var(--ink); }
+button:not(:disabled):not(.copybtn):active, .cdrop summary:active, .cdrop .cmenu label.check:not(.none):active, .tabs button:active, a.ghost:active, a.only:active {
+  background: color-mix(in srgb, var(--ink) 18%, var(--panel)); border-color: var(--rule); color: var(--ink); }
+dialog h3, dialog li::marker { color: var(--ink); }
+dialog h4 { color: var(--ink); border-bottom-color: var(--line); }
+dialog[data-kind="info"] b { color: var(--ink); }
+/* tags and chips */
+.tag-add { color: var(--muted); }
+.tag-add { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.chip.ok { color: var(--muted); border-color: var(--rule); }
+.chip.oo { color: var(--muted); border-color: var(--rule); }
+.chip.bad, .chip.warn { color: var(--ink); border-color: var(--rule); }
+.tag-replace { background: var(--solid); border-color: var(--solid); color: var(--panel); }
+.stag-mark .chip.bad { border-color: transparent; padding: 0 2px; }
+.stag-where.new { color: var(--ink); }
+/* a decided card fades as a whole (the shared .line.dim and .item.done rules; Baird 2026-12-28, tried at full strength and put back), with the call beside its title */
+.chip.decided { background: var(--solid); color: var(--panel); border-color: transparent; font-weight: 600; }
+/* secondary text on a gray background (the card head) is darker than on white, to stay readable in every theme */
+.cardhead { --muted: color-mix(in srgb, var(--ink) 82%, var(--panel)); }
+/* decision buttons: accept filled, hold and reject outlined. Once a call is made only that button is filled, with a check mark */
+.line .controls button.b-hold, .line .controls button.b-reject, .icall.ibtns button.b-hold, .icall.ibtns button.b-reject { color: var(--ink); background: var(--panel); border-color: var(--rule); }
+.line .controls button.b-accept, .icall.ibtns button.b-accept { background: var(--accept); border-color: var(--accept); color: var(--panel); font-weight: 600; }
+.controls:has(button[aria-pressed="true"]) button.b-accept[aria-pressed="false"], .icall.ibtns:has(button[aria-pressed="true"]) button.b-accept[aria-pressed="false"] { background: var(--panel); border-color: var(--rule); color: var(--ink); font-weight: 400; }
+.line .controls button.b-hold[aria-pressed="true"], .line .controls button.b-reject[aria-pressed="true"], .icall.ibtns button.b-hold[aria-pressed="true"], .icall.ibtns button.b-reject[aria-pressed="true"] { background: var(--solid); border-color: var(--solid); color: var(--panel); font-weight: 600; }
+.controls button[data-decide][aria-pressed="true"]::before, .icall.ibtns button[aria-pressed="true"]::before { content: "\2713\00a0"; }
+.line .controls button.b-accept:not([aria-disabled="true"]):hover, .icall.ibtns button.b-accept:not([aria-disabled="true"]):hover { background: color-mix(in srgb, var(--accept) 85%, var(--ink)); border-color: var(--accept); color: var(--panel); }
+.controls:has(button[aria-pressed="true"]) button.b-accept[aria-pressed="false"]:hover { background: color-mix(in srgb, var(--ink) 9%, var(--panel)); border-color: var(--rule); color: var(--ink); }
+/* the plant name is the largest thing on the card head; its one unit follows, smaller */
+.card h2 a.only { font-size: 22px; }
+/* the sub name (a pipeline's segment) is clearly smaller than the name, on the card and in the list (Baird 2026-12-28);
+   a.only.hseg too, or the rule for the linked name above wins and both come out the same size */
+.card h2 .hseg, .card h2 a.only.hseg { font-size: 16px; font-weight: 400; }
+.pipes .pseg { font-size: 13.5px; }
+.segdiv .seg { font-size: 13.5px; }

@@ -1,5 +1,5 @@
 /* Shared review app front end (gem-review-app). Vanilla JS, no modules, no build step. All I/O goes through Store.
-   The page shows the edits a research batch staged for a GEM tracker and records one call per edit (accept, hold, reject, suggest).
+   The page shows the edits a research batch staged for a GEM tracker and records one call per edit (accept, hold, reject).
    Nothing here writes a GEM database. Each tracker's ext.js adds its own pieces through ReviewApp.define(); without one the page still works. */
 (function () {
   "use strict";
@@ -80,7 +80,8 @@
   var ITEM_FACETS = [];      // filter keys whose counts include items (T.itemFacets)
   function kindLabel(o) { return T.kindLabel ? T.kindLabel(o, KIND_LABEL) : (KIND_LABEL[o.kind] || o.kind); }
   function kindTip(o) { return T.kindTip ? T.kindTip(o, KIND_TIP) : KIND_TIP[o.kind] || ""; }
-  var DEC = ["undecided", "accept", "hold", "reject", "suggest"];
+  // "suggest" is a past call (its button went on 2026-12-28) and what a pipelines "accept candidate" is stored as: the filter lists it only when the page has one
+  var DEC = ["undecided", "accept", "hold", "reject", "suggest"], DEC_LABEL = {suggest: "suggested"};
   // severity (review_data.py): a MAJOR change moves a cell value; a MINOR change leaves the value as it is and only adds a Data Source link.
   var SEV = ["major", "minor"];
   var SEV_LABEL = {major: "major changes", minor: "minor changes"};
@@ -112,7 +113,7 @@
     if (!seen.major && seen.minor) return "minor";
     return has.major ? "major" : "minor";
   }
-  // "hide done" is at work: the switch is on and the decision filter is not asking for decided lines. With accept, hold, reject or suggest picked,
+  // "hide done" is at work: the switch is on and the decision filter is not asking for decided lines. With a decision picked,
   // the switch would list cards whose lines it then hides, so the filter wins and the switch waits (its saved setting is untouched; Baird 2026-12-23)
   function hideDoneOn() { return !!S.hideDone && !(FS.decision && FS.decision !== "undecided"); }
   function esc(s) {
@@ -391,11 +392,11 @@
     }
     if (T.renderChips) T.renderChips();
     fillBy();
-    facetSelect("f-decision", "decision", DEC, {});
+    facetSelect("f-decision", "decision", DEC, DEC_LABEL, {undecided: 1, accept: 1, hold: 1, reject: 1, suggest: LINES.some(function (l) { return cur(l) === "suggest"; })});
     var tot = {};
     LINES.forEach(function (l) { tot[l.kind] = 1; });
     ITEMS.forEach(function (i) { tot[i.kind] = 1; });
-    facetSelect("f-kind", "kind", LINE_KINDS.concat(ITEM_KINDS.filter(function (k) { return !INFO_KINDS[k]; })), KIND_LABEL, tot);
+    facetSelect("f-kind", "kind", LINE_KINDS.concat(ITEM_KINDS.filter(function (k) { return !INFO_KINDS[k] && LINE_KINDS.indexOf(k) < 0; })), KIND_LABEL, tot);
     var tt = {};
     LINES.forEach(function (l) { tt[tierOf(l)] = 1; });
     facetSelect("f-tier", "tier", ["high", "medium", "low", "untiered"], {untiered: "unrated"}, tt);
@@ -600,20 +601,17 @@
     return ' data-tip="' + esc(tip) + '"' + (note ? ' data-tip-note="' + esc(note) + '"' : "") +
       ' aria-description="' + esc(tip + (note ? ". note: " + note : "")) + '"';
   }
+  // Tags mark the exception, or something the reviewer must act on (Baird 2026-12-28): no tag means high confidence, a link that passed
+  // its checks, a plain fill or change. The facts stay in the data, the filters and the color of the value.
   function tierChip(l) {
     var t = tierOf(l);
+    if (t === "high") return "";
     return chip(t === "untiered" ? "unrated" : t, t === "untiered" ? "" : t,
       t === "untiered" ? "no confidence rating on this record: defaults to hold" : (TIER_TIP[t] || t + " confidence"));
   }
-  // major is the default and the value table already tags each edit fill, change or clear, so only a minor line gets a chip
-  function sevChip(l) {
-    if (T.sevChip) return T.sevChip(l);
-    if (T.noMinor) return "";   // a tracker with no major / minor split (LNG) shows no severity chip
-    var s = sevOf(l);
-    if (s !== "minor") return "";
-    return chip("minor · " + (l.reverified ? "checked, stands" : (KIND_LABEL[l.kind] || l.kind)), s, SEV_TIP[s]);
-  }
-  // One mark per proposed URL: ✓ when it loads, states the value and names the card; else the failed checks.
+  // the minor changes sit on their own tab, so no chip says so; a tracker can still draw its own (T.sevChip)
+  function sevChip(l) { return T.sevChip ? T.sevChip(l) : ""; }
+  // One mark per proposed URL whose checks failed or never ran. A link that loads, states the value and names the card gets none.
   function vmark(u, l) {
     if (T.vmark) return T.vmark(u, l);
     var v = (l.verifications || {})[u], who = W.card;
@@ -622,11 +620,12 @@
     if (!v.ok) bad.push("load");
     if (!v.contains_value) bad.push("value");
     if (!v.name_found) bad.push("name");
+    if (!bad.length) return "";
     var tip = "link checks:\n" +
       (v.ok ? "✓" : "✗") + " loads: the page fetched and its text is readable\n" +
       (v.contains_value ? "✓" : "✗") + " states value: the proposed value is on the page\n" +
       (v.name_found ? "✓" : "✗") + " names " + who + ": the " + who + "'s name is on the page";
-    return bad.length ? chip("✗ " + bad.join(", "), "bad", tip, v.note) : chip("✓", "ok", tip, v.note);
+    return chip("✗ " + bad.join(", "), "bad", tip, v.note);
   }
   // a URL shortened for the table: host + path, decoded, Wayback shown as "archive › <origin>"
   function shortUrl(u) {
@@ -668,7 +667,7 @@
     if (SLD[parts[j]] && parts.length > 2) j--;
     var nm = parts[j];   // a long hyphenated name keeps its first word ("energie-und-management" -> "energie")
     if (nm.length > 14 && nm.indexOf("-") > 2) nm = nm.slice(0, nm.indexOf("-"));
-    return nm.slice(0, 14);
+    return nm.length > 18 ? nm.slice(0, 17) + "…" : nm;   // the whole address shows on hover
   }
   function srcGroup(p) { return T.sourceGroup ? T.sourceGroup(p) : p.pid; }
   // the links a card shows, in the order a reviewer meets them; withDb adds the database's own
@@ -678,9 +677,10 @@
     function addAll(x) { asList(x).forEach(add); }
     function addRefs(o) { Object.keys(o || {}).forEach(function (k) { addAll(o[k]); }); }
     (p.lines || []).forEach(function (l) {
-      addRefs(l.refs_for); addAll(l.proposed_refs); addRefs(l.refs_by_col);
+      addRefs(l.refs_for); addAll(proposedRefs(l)); addRefs(l.refs_by_col);
       (l.units || []).forEach(function (u) { addRefs(u.refs_for); addRefs(u.refs_by_col); });
-      addAll(l.current_ref); addAll(l.remove_refs);
+      (l.cells || []).forEach(function (c) { addAll(c.refs); });
+      addAll(currentRefs(l)); addAll(l.remove_refs);
     });
     (p.items || []).forEach(function (it) { addAll(it.links); });
     if (withDb) Object.keys(p.db_refs || {}).forEach(add);
@@ -690,11 +690,17 @@
     if (STAGS_D !== D) { STAGS = {}; STAGS_D = D; }
     var g = srcGroup(p);
     if (STAGS[g]) return STAGS[g];
-    var t = {byKey: {}, list: [], db: {}}, count = {}, group = cards().filter(function (c) { return srcGroup(c) === g; });
+    var t = {byKey: {}, list: [], db: {}, partial: false}, count = {}, group = cards().filter(function (c) { return srcGroup(c) === g; });
+    function holds(u, col, units) { var k = srcKey(u), into = t.db[k] = t.db[k] || {}; into[col] = uniq((into[col] || []).concat(units)); }
     group.forEach(function (c) {
+      // no db_refs in the dataset: only the cells its lines edit are known, so a tag says no more than that
+      if (!c.db_refs) {
+        t.partial = true;
+        (c.lines || []).forEach(function (l) { currentRefs(l).forEach(function (u) { if (/^https?:/i.test(u)) holds(u, l.ref_col || l.ref_column || "Data Source", lineUnits(l) || ["?"]); }); });
+      }
       Object.keys(c.db_refs || {}).forEach(function (u) {
-        var k = srcKey(u), into = t.db[k] = t.db[k] || {}, cols = c.db_refs[u] || {};
-        Object.keys(cols).forEach(function (col) { into[col] = uniq((into[col] || []).concat(asList(cols[col]))); });
+        var cols = c.db_refs[u] || {};
+        Object.keys(cols).forEach(function (col) { holds(u, col, Array.isArray(cols[col]) ? cols[col] : asList(cols[col])); });
       });
     });
     // the card's proposed links are numbered first, then the ones only the database holds
@@ -712,7 +718,23 @@
     });
     return (STAGS[g] = t);
   }
-  function shortCol(c) { return String(c).replace(/ Data Source$/, ""); }
+  function shortCol(c) { return String(c).replace(/ (Data Source|\[ref\])$/, ""); }
+  // what the tags call the place the tracker keeps its data: "db", or "sheet" for a tracker kept in a spreadsheet (T.dbNoun)
+  function dbNoun() { return T.dbNoun || "db"; }
+  function dbLong() { return dbNoun() === "db" ? "database" : dbNoun(); }
+  // the unit rows (database unit ids, sheet rows) a line writes to; null: no row of its own, so any row counts
+  function lineUnits(l) {
+    var us = T.lineUnits ? asList(T.lineUnits(l)) : [l.gem_unit_id].concat(l.kind === "plant" ? asList(l.sibling_unit_ids) : []).filter(Boolean);
+    return us.length ? us : null;
+  }
+  // the links a line's own source cell holds now, and the ones it proposes, whatever the tracker calls the fields
+  function currentRefs(l) { return asList(l.current_ref).concat(asList(l.current_refs)); }
+  function proposedRefs(l) {
+    var pr = l.proposed_refs, out = [];
+    if (pr && typeof pr === "object" && !Array.isArray(pr)) Object.keys(pr).forEach(function (c) { out = out.concat(asList(pr[c])); });
+    else out = asList(pr);
+    return out.concat((Array.isArray(l.refs) ? l.refs : []).map(function (x) { return x && x.url ? x.url : x; }).filter(function (x) { return typeof x === "string"; }));
+  }
   // where the database holds a link now: {column: [unit ids]}
   function dbWhere(p, u) { return sourceTags(p).db[srcKey(u)] || {}; }
   // one source tag. opts.col: the Data Source column it backs here; opts.units: the unit ids of that cell (any of them counts; left out,
@@ -720,63 +742,74 @@
   // opts.bare: the tag alone (the Data Source row); opts.mark: the link check mark to put after it
   function srcTag(u, p, opts) {
     opts = opts || {};
-    var e = sourceTags(p).byKey[srcKey(u)];
+    var e = p && sourceTags(p).byKey[srcKey(u)];
     if (!e) return shortLink(u);
-    var saved = unwrapUrl(u).saved, where = dbWhere(p, u), units = opts.units == null ? null : asList(opts.units).filter(Boolean);
+    var saved = unwrapUrl(u).saved, where = dbWhere(p, u), units = opts.units == null ? null : asList(opts.units);
     var hereUnits = opts.col ? asList(where[opts.col]) : [];
     var here = !!hereUnits.length && (units == null || units.some(function (x) { return hereUnits.indexOf(x) >= 0; }));
     var other = Object.keys(where).filter(function (c) { return !(here && c === opts.col); }).map(function (c) {
-      return shortCol(c) + (c === opts.col ? " (another unit)" : "");
+      return shortCol(c) + (c === opts.col ? " (another " + (T.unitNoun || "unit") + ")" : "");
     });
-    var state = here ? "db" : other.length ? "elsewhere" : "new";
-    var say = here ? "already in this Data Source cell in the database: nothing to add" :
-      other.length ? "in the database under " + other.join(", ") + ", not in this cell yet" : "not in the database yet";
+    var state = here || (opts.list && other.length) ? "db" : other.length ? "elsewhere" : "new";   // opts.list: the list at the top, which is about no one cell
+    var say = opts.list && other.length ? "in the " + dbLong() + " under " + other.join(", ") : here ? "already in this source cell in the " + dbLong() + ": nothing to add" :
+      other.length ? "in the " + dbLong() + " under " + other.join(", ") + ", not in this cell yet" :
+        sourceTags(p).partial ? "not in this cell yet" : "not in the " + dbLong() + " yet";
     var h = '<a class="stag stag-' + state + '" href="' + esc(u) + '" target="_blank" rel="noopener"' + tipAttrs(u + "\n" + say + (saved ? "\nsaved copy (Wayback Machine)" : "")) + ">" +
       esc(e.tag) + (saved ? '<span class="stag-saved">saved</span>' : "") + "</a>";
     if (opts.bare) return h;
     h += copyBtn(u);
-    if (state === "db") h += '<span class="stag-where">in db</span>';
-    else if (state === "elsewhere") h += '<span class="stag-where">in db: ' + esc(other.join(", ")) + "</span>";
-    else h += '<span class="stag-where new">new</span>';
-    return '<span class="stagw">' + h + (opts.mark ? " " + opts.mark : "") + "</span>";
+    var only = opts.backs ? '<span class="stag-backs">backs ' + esc(opts.backs) + "</span>" : "";
+    if (state === "db") h += '<span class="stag-where">in ' + dbNoun() + only + "</span>";
+    else if (state === "elsewhere") h += '<span class="stag-where">in ' + dbNoun() + ": " + esc(other.join(", ")) + only + "</span>";
+    else h += '<span class="stag-where new">new' + only + "</span>";
+    return '<span class="stagw">' + h + (opts.mark ? '<span class="stag-mark">' + opts.mark + "</span>" : "") + "</span>";
   }
-  // the source cell beside one value: the links behind column c on line l
+  // the values of a line that link u backs, when it backs only some of them; "" when it backs them all
+  function backs(l, u) {
+    var by = l.refs_for || {}, cols = Object.keys(by), mine = cols.filter(function (c) { return asList(by[c]).indexOf(u) >= 0; });
+    return mine.length && mine.length < cols.length ? mine.join(", ") : "";
+  }
+  // the source cell beside one value of a new row: the links behind column c on line l (a changed row lists its links in its Data Source row)
   function fieldSources(c, l, units) {
     var p = cards()[l._p];
     if (!p) return "";
     var by = l.refs_for || {}, urls = asList(by[c]);
-    if (!urls.length && !Object.keys(by).length) urls = asList(l.proposed_refs);
-    if (!urls.length && (l.columns || []).length <= 1 && c === (l.column || (l.columns || [])[0])) urls = asList(l.proposed_refs);
+    if (!urls.length && !Object.keys(by).length) urls = proposedRefs(l);
+    if (!urls.length && (l.columns || []).length <= 1 && c === (l.column || (l.columns || [])[0])) urls = proposedRefs(l);
     var col = (l.field_ref_cols || {})[c] || l.ref_col || "";
-    var us = units || [l.gem_unit_id].concat(l.kind === "plant" ? asList(l.sibling_unit_ids) : []).filter(Boolean);
-    if (!units && !us.length) us = null;   // a line on no unit row (statewide): any unit counts
-    return urls.map(function (u) { return srcTag(u, p, {col: col, units: us, mark: vmark(u, l)}); }).join("");
+    var us = units || lineUnits(l);   // a line on no unit row (statewide): any unit counts
+    if (!urls.length) return "";
+    return '<div class="srcbox"><div class="srcs">' + urls.map(function (u) { return srcTag(u, p, {col: col, units: us, mark: vmark(u, l)}); }).join("") + "</div></div>";
   }
-  // the list at the top of a card: every link its lines and items cite, by tag, then a fold with the ones only the database holds
+  // the list at the top of a card, folded until opened: every link on the card once, split by one question, whether the database holds it.
+  // The card's own links come first in each part. It is an igroup, so it stays open across re-renders of the same card and folds on the next
   function sourceLegend(p) {
     if (!T.sourceTags) return "";
-    var t = sourceTags(p), mine = cardUrls(p, false), seen = {}, rows = [], dbOnly = [];
-    function row(e) {
-      var where = dbWhere(p, e.urls[0]), cols = Object.keys(where).map(shortCol);
-      return "<tr><td>" + srcTag(e.urls[0], p, {bare: true}) + "</td><td>" + e.urls.map(function (u) { return shortLink(u) + copyBtn(u); }).join("<br>") +
-        '</td><td class="stag-where' + (cols.length ? "" : " new") + '">' + (cols.length ? "in db: " + esc(uniq(cols).join(", ")) : "new") + "</td></tr>";
-    }
-    mine.forEach(function (u) { var e = t.byKey[srcKey(u)]; if (e && !seen[e.key]) { seen[e.key] = 1; rows.push(row(e)); } });
-    t.list.forEach(function (e) { if (!seen[e.key] && Object.keys(t.db[e.key] || {}).length && cardUrls(p, true).some(function (u) { return srcKey(u) === e.key; })) dbOnly.push(row(e)); });
-    if (!rows.length && !dbOnly.length) return "";
-    return '<details class="srclegend" open><summary>sources on this ' + esc(W.card) + " (" + rows.length + ")</summary>" +
-      (rows.length ? '<table class="srctab">' + rows.join("") + "</table>" : "") +
-      (dbOnly.length ? '<details class="srcdb"><summary>' + dbOnly.length + " more already in the database</summary>" + '<table class="srctab">' + dbOnly.join("") + "</table></details>" : "") + "</details>";
+    var t = sourceTags(p), seen = {}, fresh = [], held = [];
+    cardUrls(p, false).concat(cardUrls(p, true)).forEach(function (u) {
+      var e = t.byKey[srcKey(u)];
+      if (!e || seen[e.key]) return;
+      seen[e.key] = 1;
+      var cols = uniq(Object.keys(dbWhere(p, e.urls[0])).map(shortCol));
+      (cols.length ? held : fresh).push("<tr><td>" + srcTag(e.urls[0], p, {bare: true, list: true}) + '</td><td class="lk">' +
+        e.urls.map(function (x) { return shortLink(x) + copyBtn(x); }).join("<br>") + "</td>" + (cols.length ? '<td class="stag-where">' + esc(cols.join(", ")) + "</td>" : "") + "</tr>");
+    });
+    if (!fresh.length && !held.length) return "";
+    // a dataset without db_refs knows only the cells its lines edit, so it cannot say "new to the database"
+    var newLabel = t.partial ? "not in the edited cells yet" : "new to the " + dbLong(), dbLabel = "already in the " + dbLong(), g = "sources";
+    function part(label, rows) { return rows.length ? '<div class="srcpart">' + esc(label) + ' <span class="n">(' + rows.length + ')</span></div><table class="srctab">' + rows.join("") + "</table>" : ""; }
+    var n = [[fresh, t.partial ? newLabel : "new"], [held, dbLabel]].filter(function (x) { return x[0].length; }).map(function (x) { return x[0].length + " " + x[1]; }).join(", ");
+    return '<details class="igroup srclegend" data-g="' + g + '"' + (S.igOpen[g] ? " open" : "") + "><summary>sources for this " + esc(W.card) + ' <span class="n">(' + esc(n) + ")</span></summary>" +
+      '<div class="srcpanel">' + part(newLabel, fresh) + part(dbLabel, held) + "</div></details>";
   }
   var TAG_TIP = {
-    fill: "the cell is blank now: this puts a value (or links) in it",
     add: "new links go in beside the ones already there, which stay",
     replace: "the links already there are swapped out: struck-through ones are removed, highlighted ones go in",
-    change: "the value already there is overwritten",
     clear: "the value already there is removed",
     drop: "the links already there are removed"
   };
-  function tag(t) { return t ? '<span class="tag tag-' + t + '"' + (TAG_TIP[t] ? tipAttrs(TAG_TIP[t]) : "") + ">" + t + "</span>" : ""; }
+  // "fill" and "change" draw nothing: the now column, blank or not, already says which
+  function tag(t) { return t && t !== "fill" && t !== "change" ? '<span class="tag tag-' + t + '"' + (TAG_TIP[t] ? tipAttrs(TAG_TIP[t]) : "") + ">" + t + "</span>" : ""; }
   // a small button that copies `text` (a proposed value or link) to the clipboard; onCardClick handles it
   function copyBtn(text) {
     if (blankv(text)) return "";
@@ -832,6 +865,16 @@
     if (!parts.length) parts.push("the spacing changes");
     return "Same text as now. Only hidden characters change: " + parts.join("; ") + ".";
   }
+  // the first cell of a value row. A card titled with its one field labels that field's row "value" (T.titledByField: this tracker's
+  // cards carry the field name as their title); beside another value the row keeps its name
+  function rowName(c, l) {
+    if (T.rowName) return T.rowName(c, l);
+    if (!T.titledByField || !l) return c;
+    var title = T.lineTitle ? T.lineTitle(l) : l.column, isRef = /(Data Source|\[ref\])$/;
+    var others = uniq(Object.keys(l.proposed_values || {}).concat(Object.keys(l.current && typeof l.current === "object" ? l.current : {}).filter(function (k) { return !blankv(l.current[k]); })))
+      .filter(function (k) { return k !== c && !isRef.test(k); });
+    return !others.length && c === title ? "value" : c;
+  }
   // one value row: field | now | proposed | tag
   function valueRow(c, was, now, reverified, l) {
     var wasH = blankv(was) ? "" : "<span>" + esc(was) + "</span>";
@@ -840,8 +883,7 @@
     else if (blankv(now)) { nowH = '<span class="newv c-' + tierOf(l || {}) + '">(clear)</span>'; t = "clear"; }
     else if (chars) { t = "characters"; nowH = '<span class="newv c-' + tierOf(l || {}) + '">' + esc(now) + "</span>" + copyBtn(now) + '<div class="charnote">' + esc(chars) + "</div>"; }
     else { t = blankv(was) ? "fill" : "change"; nowH = newvHtml(was, now, "c-" + tierOf(l || {})) + copyBtn(now); }
-    var src = T.sourceTags ? '<td class="s">' + (l ? fieldSources(c, l) : "") + "</td>" : "";
-    return '<tr class="' + (same ? "same" : "") + '"><td class="f">' + esc(c) + "</td><td>" + wasH + "</td><td>" + nowH + "</td>" + src + '<td class="t">' + tag(t) + "</td></tr>";
+    return '<tr class="' + (same ? "same" : "") + '"><td class="f">' + esc(rowName(c, l)) + "</td><td>" + wasH + "</td><td>" + nowH + '</td><td class="t">' + tag(t) + "</td></tr>";
   }
   function valueRows(l) {
     var pv = l.proposed_values || {}, cols = Object.keys(pv), curv = l.current || {};
@@ -851,29 +893,44 @@
       return valueRow(c, curv[c], c in pv ? pv[c] : curv[c], l.reverified, l);
     }).join("");
   }
+  // the links going into line l's source cell, as tags, one per line
+  function addedRefs(urls, l, p, col) {
+    return urls.length ? '<li class="srcbox"><div class="srcs">' + urls.map(function (u) {
+      return srcTag(u, p, {col: col, units: lineUnits(l), mark: vmark(u, l), backs: backs(l, u)});
+    }).join("") + "</div></li>" : "";
+  }
+  // one link of that cell that is there now: its tag alone
+  function cellRef(u, l, p, col) { return srcTag(u, p, {bare: true, col: col, units: lineUnits(l)}); }
   // the Data Source row: the cell now, and the cell it would be. Links are ADDED next to the ones
   // already there (the manual's merge rule: a Data Source is never replaced or deleted).
   function refRow(l) {
     var col = l.ref_col || "Data Source", tp = T.sourceTags ? cards()[l._p] : null;
-    var rus = [l.gem_unit_id].concat(l.kind === "plant" ? asList(l.sibling_unit_ids) : []).filter(Boolean);
-    var shortLink = tp ? function (u) { return srcTag(u, tp, {bare: true, col: col, units: rus.length ? rus : null}); } : A_shortLink;
+    var rus = tp ? lineUnits(l) : null;
+    var shortLink = tp ? function (u) { return srcTag(u, tp, {bare: true, col: col, units: rus}); } : A_shortLink;
     var curr = asList(l.current_ref), prop = asList(l.proposed_refs);
     var added = prop.filter(function (u) { return curr.indexOf(u) < 0; });
     // links the researcher found wrong (record field remove_refs): struck through in the proposed column, asking the person to take them out of the box
     var gone = asList(l.remove_refs).filter(function (u) { return curr.indexOf(u) >= 0; });
     var nowH = curr.length ? "<ul>" + curr.map(function (u) { return "<li>" + shortLink(u) + "</li>"; }).join("") + "</ul>" : "";
+    // the links going in: with source tags, one per line with its check, where the database has it, and which of the line's values it backs when not all of them
+    function addedH() {
+      if (!added.length) return "";
+      if (!tp) return added.map(function (u) { return '<li><span class="newref c-' + tierOf(l) + '">' + shortLink(u) + "</span>" + copyBtn(u) + " " + vmark(u, l) + "</li>"; }).join("");
+      return addedRefs(added, l, tp, col);
+    }
+    function keptMark(u) { return tp && (l.verifications || {})[u] ? " " + vmark(u, l) : ""; }   // a link already in the cell that the research checked again
     var propH, t;
     if (gone.length) {
       t = added.length ? "replace" : "drop";
-      propH = "<ul>" + curr.map(function (u) { return '<li class="' + (gone.indexOf(u) < 0 ? "kept" : "dropped") + '">' + shortLink(u) + "</li>"; }).join("") +
-        added.map(function (u) { return '<li><span class="newref c-' + tierOf(l) + '">' + shortLink(u) + "</span>" + copyBtn(u) + " " + vmark(u, l) + "</li>"; }).join("") + "</ul>";
+      propH = "<ul>" + curr.map(function (u) { return '<li class="' + (gone.indexOf(u) < 0 ? "kept" : "dropped") + '">' + shortLink(u) + keptMark(u) + "</li>"; }).join("") +
+        addedH() + "</ul>";
     } else if (!prop.length) { propH = '<span class="muted">no link proposed' + (l.kind === "delete" ? " (the value is cleared; the links stay)" : "") + "</span>"; t = ""; }
     else {
       t = !curr.length ? "fill" : (added.length ? "add" : "");
-      propH = "<ul>" + curr.map(function (u) { return '<li class="kept">' + shortLink(u) + "</li>"; }).join("") +
-        added.map(function (u) { return '<li><span class="newref c-' + tierOf(l) + '">' + shortLink(u) + "</span>" + copyBtn(u) + " " + vmark(u, l) + "</li>"; }).join("") + "</ul>";
+      propH = "<ul>" + curr.map(function (u) { return '<li class="kept">' + shortLink(u) + keptMark(u) + "</li>"; }).join("") +
+        addedH() + "</ul>";
     }
-    return '<tr class="ref"><td class="f">' + esc(col) + "</td><td>" + nowH + "</td><td>" + propH + "</td>" + (T.sourceTags ? '<td class="s"></td>' : "") + '<td class="t">' + tag(t) + "</td></tr>";
+    return '<tr class="ref"><td class="f">' + esc(col) + "</td><td>" + nowH + "</td><td>" + propH + '</td><td class="t">' + tag(t) + "</td></tr>";
   }
   // a new row's source links, below the data points they back on every tracker (GOGPT: one table per plant or unit block): one "sources" table of [label, [url]] rows,
   // each link with a copy button and its check mark (mark(u) from the tracker; none when it has no checks for new rows)
@@ -884,7 +941,7 @@
     return tr.length ? '<div class="srchead">sources</div><table class="rowdata refs">' + tr.join("") + "</table>" : "";
   }
   function pairTable(rows, opts) {   // opts.noNow: no now column (a new row has nothing there)
-    return '<table class="pair' + (opts && opts.noNow ? " nonow" : "") + (T.sourceTags ? " withsrc" : "") + '"><thead><tr><th></th><th>now</th><th>proposed</th>' + (T.sourceTags ? "<th>source</th>" : "") + "<th></th></tr></thead><tbody>" + rows + "</tbody></table>";
+    return '<table class="pair' + (opts && opts.noNow ? " nonow" : "") + (T.sourceTags ? " withsrc" : "") + '"><thead><tr><th></th><th>now</th><th>proposed</th><th></th></tr></thead><tbody>' + rows + "</tbody></table>";
   }
   function lineBody(l) {
     if (T.lineBody) { var x = T.lineBody(l, cards()[l._p]); if (x != null) return x; }
@@ -899,30 +956,31 @@
     Object.keys(vs).forEach(function (u) {
       if (vs[u] && vs[u].note) d.push('<div class="dtxt">' + sourceLabel(u) + esc(vs[u].note) + "</div>");
     });
-    if (T.hideRecord) return '<details data-more><summary>notes</summary>' + d.join("") + "</details>";   // a tracker whose reviewers do not need the record line
-    var misc = ["batch " + dirLabel(l.dir), "default " + (l.default || "hold"), "record " + (l.record_id || "?")];
-    if (l.source_language && l.source_language !== "en") misc.push("source language " + l.source_language);
-    if (l.lane) misc.push("lane " + l.lane);
-    d.push('<div class="dtxt"><span class="k">record:</span>' + esc(misc.join(" · ")) + "</div>");
-    return '<details data-more><summary>notes &amp; record</summary>' + d.join("") + "</details>";
+    // notes only: the batch and record id stay in the data, not on the card (Baird 2026-12-28)
+    return d.length ? '<details data-more><summary>notes</summary>' + d.join("") + "</details>" : "";
   }
-  // The calls a line offers: [[decision, label, tip], ...] plus whether the suggest form is on.
+  // The calls a line offers: [[decision, label, tip], ...].
   // A tracker's lineActions(line) replaces the default (GOGPT's "no suggested changes" line offers checked / hold for later).
-  var DEFAULT_ACTIONS = {buttons: [["accept", "accept", ""], ["hold", "hold", ""], ["reject", "reject", ""]], suggest: true};
+  var DEFAULT_ACTIONS = {buttons: [["accept", "accept", ""], ["hold", "hold", ""], ["reject", "reject", ""]]};
   function lineActions(l) {
     var a = T.lineActions ? T.lineActions(l) : null;
     return a || DEFAULT_ACTIONS;
   }
   function offers(l, decision) {
-    var a = lineActions(l);
-    if (decision === "suggest") return a.suggest !== false;
-    return a.buttons.some(function (b) { return b[0] === decision; });
+    return lineActions(l).buttons.some(function (b) { return b[0] === decision; });
+  }
+  // the call on a decided line or item, beside its title: the card fades, so the word carries the state (Baird 2026-12-28).
+  // T.decidedText(l): a tracker's own words for one line; null or undefined leaves the default
+  var DECIDED = {accept: "\u2713 accepted", hold: "held", reject: "\u00d7 rejected", suggest: "\u2713 suggestion made"};
+  function decidedChip(l) {
+    var own = T.decidedText ? T.decidedText(l) : null, t = own == null ? DECIDED[cur(l)] : own;
+    return t ? chip(t, "decided") : "";
   }
   function lineHtml(l) {
     var chips = T.lineChips ? T.lineChips(l, [tierChip(l), sevChip(l)]) : [tierChip(l), sevChip(l)];
     var title = T.lineTitle ? T.lineTitle(l) : (l.column || "");
     var where = T.lineWhere ? T.lineWhere(l) : (l.row_label || "");
-    var h = '<div class="row1"><span class="col">' + esc(title) + "</span> " + chips.filter(Boolean).join(" ") +
+    var h = '<div class="row1"><span class="col">' + esc(title) + "</span> " + [decidedChip(l)].concat(chips).filter(Boolean).join(" ") +
       '<span class="where">' + esc(where) + "</span></div>";
     h += lineBody(l);
     var dis = !Store.caps.decide, acts = lineActions(l);
@@ -930,8 +988,7 @@
       return '<button type="button" class="b-' + b[0] + '" data-decide="' + b[0] + '"' +
         (dis ? tipAttrs(NOT_YET) + ' aria-disabled="true"' : (b[2] ? tipAttrs(b[2]) : "")) +
         ' aria-pressed="' + (cur(l) === b[0]) + '">' + esc(b[1] || b[0]) + "</button>";
-    }).join("") + (T.lineButtons ? T.lineButtons(l) : "") + (acts.suggest === false ? "" : '<button type="button" class="b-suggest" data-suggest="1"' + (dis ? ' aria-disabled="true"' + tipAttrs(NOT_YET) : "") +
-      ' aria-pressed="' + (T.suggestPressed ? !!T.suggestPressed(l) : cur(l) === "suggest") + '">suggest</button>') + (cur(l) ? '<button type="button" class="ghost" data-undo="1">undo</button>' : "") +
+    }).join("") + (T.lineButtons ? T.lineButtons(l) : "") + (cur(l) ? '<button type="button" class="ghost" data-undo="1">undo</button>' : "") +
       (noteBox(l) ? '<input type="text" class="dnote" data-dnote="' + l._i + '" autocomplete="off" placeholder="note: why (optional)" aria-label="note on this call, optional"' +
       ' value="' + esc(noteOf(l)) + '"' + (dis ? " disabled" : "") + ">" : "") +
       (T.lineControls ? T.lineControls(l) : "") +
@@ -964,7 +1021,7 @@
   var INFO_KINDS = {};       // item kinds shown for information only: no call, not listed on the card
   function itemHead(it) { return T.itemHead ? T.itemHead(it) : (it.title || kindLabel(it)); }
   // The open body: what was found and what to do (finding, recommendation; reason and lookup result for watch and entity items), then the links.
-  // The researcher note sits under a notes dropdown with the record line; without a finding its first two sentences open the body instead.
+  // The researcher note sits under a notes dropdown; without a finding its first two sentences open the body instead.
   function itemBody(it) {
     if (T.itemBody) { var x = T.itemBody(it); if (x) return x; }
     var h = "", used = {}, notes = typeof it.notes === "string" && !blankv(it.notes) ? it.notes : "", folded = !!notes;
@@ -986,10 +1043,7 @@
         return urlLink(u) + (v ? " " + vmark(u, it) : "");
       }).join("<br>") + "</div>";
     }
-    var d = [];
-    if (folded) { d.push('<div class="dtxt"><span class="k">researcher notes</span>' + linkText(notes) + "</div>"); used.notes = 1; }
-    if (!T.hideRecord) d.push('<div class="dtxt"><span class="k">record:</span>' + esc("batch " + dirLabel(it.dir) + " \u00b7 record " + (it.record_id || "?")) + "</div>");
-    if (d.length) h += '<details data-more><summary>' + (folded ? (T.hideRecord ? "notes" : "notes &amp; record") : "record") + "</summary>" + d.join("") + "</details>";
+    if (folded) { h += '<details data-more><summary>notes</summary><div class="dtxt"><span class="k">researcher notes</span>' + linkText(notes) + "</div></details>"; used.notes = 1; }
     return {html: h, used: used};
   }
   function fieldRows(it, used) {
@@ -1010,8 +1064,8 @@
     var b = itemBody(it), rows = fieldRows(it, b.used);
     var where = T.itemWhere ? T.itemWhere(it) : (it.where || W.card);
     var cls = T.itemClass ? T.itemClass(it) : "";
-    var h = '<div class="item' + (it.call && it.reviewed ? " done" : "") + cls + '"><div class="row1">' + chip(kindLabel(it), T.kindClass ? T.kindClass(it) : "", kindTip(it)) +
-      " <b>" + esc(itemHead(it)) + "</b> " + (T.itemChips ? T.itemChips(it) : "") +
+    var h = '<div class="item' + (it.call && it.reviewed ? " done" : "") + cls + '"><div class="row1">' + (it.kind === "concern" ? "" : chip(kindLabel(it), T.kindClass ? T.kindClass(it) : "", kindTip(it))) +   // a question reads as one
+      " <b>" + esc(itemHead(it)) + "</b> " + (it.call && it.reviewed ? chip("\u2713 " + callText(it.call), "decided") + " " : "") + (T.itemChips ? T.itemChips(it) : "") +
       '<span class="where">' + esc(where) + "</span></div>";
     if (T.itemFacts) h += T.itemFacts(it);
     h += b.html;
@@ -1083,12 +1137,6 @@
   }
 
   // ---- card ----
-  function tierSummary(p) {
-    var c = {high: 0, medium: 0, low: 0, untiered: 0};
-    p.lines.forEach(function (l) { c[tierOf(l)]++; });
-    return ["high", "medium", "low", "untiered"].filter(function (t) { return c[t]; })
-      .map(function (t) { return chip(c[t] + " " + (t === "untiered" ? "unrated" : t), t === "untiered" ? "" : t); }).join(" ");
-  }
   // the three bulk buttons on a card head: accept the minor changes, the high-confidence ones, or all of them.
   // A button is live only when a line it covers is open (isOpen), the same rule bulk accept uses to pick its lines.
   function bulkButtons(p) {
@@ -1114,18 +1162,20 @@
     if (S.panel && T.cardPanel) { card.innerHTML = T.cardPanel(S.panel); S.shown = []; return; }
     if (S.pipe < 0) { card.innerHTML = '<div class="empty">' + (T.emptyNote && T.emptyNote() || (S.visible.length && hideDoneOn() ? "Every " + W.card + " in view is done. Turn off \u201chide done\u201d to see them." : "Nothing matches the filters.")) + "</div>"; S.shown = []; return; }
     var p = cards()[S.pipe], q = FS.q.trim().toLowerCase();
-    var ctx = (T.cardContext ? T.cardContext(p) : [tierSummary(p)])
+    var ctx = (T.cardContext ? T.cardContext(p) : [])
       .filter(Boolean).map(function (x) { return "<span>" + x + "</span>"; }).join("");
+    // the id leads the line under the name, on every tracker, with the links and the place after it (Baird 2026-12-28)
+    if (!T.showPid || T.showPid(p)) ctx = '<span class="pid"' + tipAttrs(T.pidTip || "click to copy the id") + '>' + esc(T.pidText ? T.pidText(p) : p.pid) + "</span>" + ctx;
     var sub = T.cardSub ? T.cardSub(p) : "";
     // a flat card (T.flatCard: GOGPT's addition and watch cards) has no tabs: every line, then the items
     var flat = !!(T.flatCard && T.flatCard(p));
     var bulk = T.bulkButtons ? T.bulkButtons(p) : null;      // null: the tracker leaves the core buttons
-    var h = '<div class="cardhead"><div class="headrow">' + "<h2>" + (T.showPid && !T.showPid(p) ? "" : '<span class="pid"' + tipAttrs(T.pidTip || "click to copy the id") + '>' + esc(T.pidText ? T.pidText(p) : p.pid) + "</span>") +
+    var h = '<div class="cardhead"><div class="headrow"><div class="headmain"><h2>' +
       '<a href="#" class="only" data-tab="all"' + tipAttrs("review everything on this " + W.card + ": every " + W.line + " (filters ignored) and every item") + '>' + esc(p.name || "(no name)") + "</a>" + copyBtn(p.name) +
       (sub ? (T.subLink ? '<a href="#" class="only hseg" data-tab="all"' + tipAttrs("review everything on this " + W.card) + '>' + esc(sub) + "</a>"   // T.subLink: the sub name is a link to the everything tab, like the name
-             : '<span class="hseg">' + esc(sub) + "</span>") : "") + '</h2><div class="bulkbtns">' +
+             : '<span class="hseg">' + esc(sub) + "</span>") : "") + '</h2><div class="ctx">' + ctx + '</div></div><div class="bulkbtns">' +
       (bulk == null ? bulkButtons(p) : bulk) +
-      '</div></div><div class="ctx">' + ctx + "</div>" + (T.cardNote && T.cardNote(p) ? '<div class="cnote">' + T.cardNote(p) + "</div>" : "");   // T.cardNote: one line of its own under the context, above the tabs
+      '</div></div>' + (T.cardNote && T.cardNote(p) ? '<div class="cnote">' + T.cardNote(p) + "</div>" : "");   // T.cardNote: one line of its own under the context, above the tabs
     if (flat) {
       S.shown = [];
       h += '</div><div class="flatcard">' + sourceLegend(p);   // closes the card head first, so only the head pins
@@ -1427,8 +1477,8 @@
     }
     saveItem(it, {key: it.key, call: call, note: note, reference: reference});
   }
-  // The note box on a line: optional, it appears once the line has an accept / hold / reject (a
-  // suggestion has the note in its own form). Edited, it re-saves that call with the new note; text
+  // The note box on a line: optional, it appears once the line has an accept / hold / reject.
+  // Edited, it re-saves that call with the new note; text
   // still in it when another call is pressed (S.notes) goes with that call.
   function noteBox(l) {
     if (T.noteBox) return !!T.noteBox(l);
@@ -1451,9 +1501,7 @@
     if (!d) return true;
     if (t.value === (l.decision_note || "")) { delete S.notes[l.key]; return true; }
     var rec = {key: l.key, decision: d, note: t.value};
-    if (d === "suggest") { rec.suggested_value = l.suggested_value || ""; rec.reference = l.reference || ""; }
     if (T.noteRecord) rec = T.noteRecord(l, rec) || rec;      // the tracker reshapes the re-save (pipelines: a taken candidate)
-    if (d === "suggest" && ("suggested_value" in rec) && blankv(rec.suggested_value) && blankv(t.value)) { setStat(l._i, "a suggestion with no value needs a note", true); return true; }
     // a short wait: when the box loses focus because a call button was pressed, that call saves
     // the note instead (dropNoteSave), so the two saves never race
     dropNoteSave();
@@ -1483,98 +1531,13 @@
     }
     stepPipe(1);
   }
-  // Suggest: an inline form on the current line. Prefill = the proposed value of the line's column.
-  // Enter saves decision "suggest" with suggested_value + note; Esc cancels.
-  function suggestPrefill(l) {
-    if (T.suggestPrefill) { var x = T.suggestPrefill(l); if (x != null) return x; }
-    var pv = l.proposed_values || {}, v = pv[l.column];
-    if (blankv(v)) { var ks = Object.keys(pv).filter(function (k) { return !blankv(pv[k]); }); v = ks.length ? pv[ks[0]] : ""; }
-    return blankv(v) ? "" : String(v);
-  }
-  function closeSuggest() {
-    var f = document.querySelector("#card .sform");
-    if (f) f.parentNode.removeChild(f);
-  }
-  function openSuggest(l) {
-    if (!Store.caps.decide) return notYet();
-    if (!l) return;
-    var el = $("line-" + l._i);
-    if (!el) return;
-    closeSuggest();
-    dropNoteSave();
-    setLine(l._i, true);
-    var prior = l.reviewed && l.decision === "suggest";
-    var f = document.createElement("form");
-    f.className = "sform";
-    // T.suggestForm(l, prior) -> {html, read(form, l)}: the tracker's own fields; read returns an error string, or the record fields to save
-    var custom = T.suggestForm ? T.suggestForm(l, prior) : null;
-    if (custom) return openCustomSuggest(l, el, f, custom);
-    f.innerHTML = '<label>suggested value <input type="text" class="sv" autocomplete="off"></label>' +
-      '<label>note <input type="text" class="sn" autocomplete="off" placeholder="why"></label>' +
-      (T.suggestRef === false ? "" : '<label>source link <input type="url" class="sr" autocomplete="off" placeholder="https://… (where the value is stated)"></label>') +
-      '<button type="submit" class="sv-save">save suggestion</button><button type="button" class="sv-cancel">cancel (esc)</button>' +
-      '<span class="faint sv-err" role="alert"></span>';
-    var sv = f.querySelector(".sv"), sn = f.querySelector(".sn"), sr = f.querySelector(".sr") || {value: ""}, err = f.querySelector(".sv-err");
-    sv.value = prior ? (l.suggested_value || "") : suggestPrefill(l);
-    sn.value = noteOf(l);
-    sr.value = prior && T.suggestRef !== false ? (l.reference || "") : "";
-    f.addEventListener("keydown", function (e) {
-      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeSuggest(); }
-    });
-    f.querySelector(".sv-cancel").onclick = closeSuggest;
-    f.onsubmit = function (e) {
-      e.preventDefault();
-      if (blankv(sv.value) && blankv(sn.value)) { err.textContent = "give a suggested value or a note"; return; }
-      if (!blankv(sr.value) && !/^https?:\/\/\S+$/.test(sr.value.trim())) { err.textContent = "the source link must start with http:// or https://"; return; }
-      var srec = {key: l.key, decision: "suggest", suggested_value: sv.value, note: sn.value};
-      if (T.suggestRef !== false) srec.reference = sr.value.trim();
-      saveSuggest(l, f, srec, err);
-    };
-    var ctl = el.querySelector(".controls");
-    ctl.parentNode.insertBefore(f, ctl.nextSibling);
-    sv.focus(); sv.select();
-  }
-  function saveSuggest(l, f, srec, err) {
-    if (S.saving[l.key]) return;
-    var b = f.querySelector(".sv-save"); b.disabled = true;
-    S.saving[l.key] = true;
-    commit([srec], "suggestion on " + lineName(l)).then(function (saved) {
-      var keepLine = S.line;
-      refilter(true);
-      if (T.afterSave) T.afterSave(saved);
-      if (keepLine >= 0 && $("line-" + keepLine)) setLine(keepLine, true);
-      toast("suggestion saved");
-    }).catch(function (e2) {
-      b.disabled = false; err.textContent = "not saved: " + e2.message;
-    }).then(function () { delete S.saving[l.key]; });
-  }
-  function openCustomSuggest(l, el, f, custom) {
-    f.innerHTML = custom.html + '<div class="sv-actions"><button type="submit" class="sv-save">save suggestion</button><button type="button" class="sv-cancel">cancel (esc)</button>' +
-      '<span class="faint sv-err" role="alert"></span></div>';
-    var err = f.querySelector(".sv-err");
-    f.addEventListener("keydown", function (e) {
-      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeSuggest(); }
-      else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); f.onsubmit(e); }     // a textarea takes Enter as a new line
-    });
-    f.querySelector(".sv-cancel").onclick = closeSuggest;
-    f.onsubmit = function (e) {
-      if (e && e.preventDefault) e.preventDefault();
-      var got = custom.read(f, l);
-      if (typeof got === "string") { err.textContent = got; return; }
-      var srec = {key: l.key, decision: "suggest"};
-      Object.keys(got || {}).forEach(function (k) { srec[k] = got[k]; });
-      saveSuggest(l, f, srec, err);
-    };
-    var ctl = el.querySelector(".controls");
-    ctl.parentNode.insertBefore(f, ctl.nextSibling);
-    var first = f.querySelector("textarea, input:not([type=radio]):not([type=checkbox])");
-    if (first) { first.focus(); if (first.select) first.select(); }
-  }
-  function suggestKey(e) {
-    if (e && e.preventDefault) e.preventDefault();   // the "s" must not land in the form's input
-    if (S.tab === "items") return toast("the items tab takes calls, not suggestions: press i to go back to the " + W.lines);
-    if (LINES[S.line] && !offers(LINES[S.line], "suggest")) return toast("this " + W.line + " takes no suggestion: use the buttons it shows");
-    openSuggest(LINES[S.line]);
+  function toggleSources() {
+    var d = document.querySelector("#card details.srclegend");
+    if (!d) return toast("no source list on this " + W.card);
+    d.open = S.igOpen.sources = !d.open;
+    if (!d.open) return;
+    d.scrollIntoView({block: "nearest"});
+    if (d.firstElementChild) d.firstElementChild.scrollIntoView({block: "nearest"});   // a list taller than the window keeps its heading in view
   }
   // the keyboard map; a tracker adds or replaces keys with T.keys
   var KEYS = {
@@ -1583,7 +1546,7 @@
     o: openFirstRef,
     n: toggleNotes,
     a: function () { decideCurrent("accept", true); }, h: function () { decideCurrent("hold", true); },
-    r: function () { decideCurrent("reject", true); }, s: suggestKey, u: undoCurrent, U: undoLast,
+    r: function () { decideCurrent("reject", true); }, s: toggleSources, u: undoCurrent, U: undoLast,
     "/": function (e) { e.preventDefault(); $("f-q").focus(); $("f-q").select(); },
     i: toggleItemsTab,
     "?": showHelp
@@ -1603,7 +1566,7 @@
     var wl = W.line, wc = W.card;
     var rows = [["j / k", "next / previous " + wl + " still to decide (runs on into the next " + wc + ")"], ["K", "previous " + wl + ", including ones you just decided"], ["J", "next " + wc],
                 ["a / h / r", "accept / hold / reject the " + wl + "; saved at once, then on to the next open " + wl],
-                ["s", "suggest a different value: an inline form on the " + wl + " (value + note; enter saves, esc cancels)"],
+                ["s", "show / hide the sources for this " + wc],
                 ["i", "switch the card between " + W.lines + " and items; calls save on change"],
                 ["u", "undo: the " + wl + " goes back to undecided"], ["U", "undo the last save (a call, a pair, a bulk call), one save per press, as far back as this session goes"], ["o", "open the " + wl + "'s first source link (new tab)"], ["n", "show / hide the " + wl + "'s notes"],
                 ["/", "search"], ["?", "this help"]];
@@ -1639,11 +1602,10 @@
       "<li><b>Color:</b> green means a well-checked source, yellow means one source or a partial match, and red means weak. <b>unrated</b> means no rating, and it defaults to hold.</li>" +
       "<li><b>Filters:</b> decision, kind and search sit in the bar at the top. <b>more filters</b> holds the rest, and <b>reset</b> clears them all. <b>hide done</b> drops the " + W.cards + " with nothing left to decide.</li>" +
       "<li><b>Items</b> tab: questions and other notes the researcher raised. They take a call and a note, but they never change a value.</li>" +
-      "</ul><h4>your four calls</h4><ul>" +
+      "</ul><h4>your three calls</h4><ul>" +
       "<li><b>accept:</b> yes, this edit goes into the actions workbook.</li>" +
-      "<li><b>hold:</b> not sure yet, leave it open.</li>" +
+      "<li><b>hold:</b> not sure yet, leave it open. If another value is right, hold the edit and write the value and its link in the note.</li>" +
       "<li><b>reject:</b> no, do not apply this.</li>" +
-      "<li><b>suggest:</b> something else is right, so type the value or a note, and the source link if you have one.</li>" +
       "</ul><h4>what happens when you accept</h4><ol>" +
       "<li>Your click is saved at once in the decision log" + savedWhere() + ". The GEM database is <b>not</b> touched.</li>" +
       "<li>When the batch is built, every accepted " + W.line + " goes into the actions workbook. Someone then applies it by hand.</li>" +
@@ -1747,16 +1709,11 @@
       var nb = ib.closest(".icall"), ni = nb && nb.querySelector("input[data-inote]");
       return saveItem(bit, {key: bit.key, call: ib.getAttribute("data-icallbtn"), note: ni ? ni.value : "", reference: ""});
     }
-    var sb = e.target.closest("button[data-suggest]");
     var b = e.target.closest("button[data-decide]");
     var ub = e.target.closest("button[data-undo]");
     var ln = e.target.closest(".line");
     if (ln) setLine(+ln.getAttribute("data-i"), true);
     if (ub && !ub.disabled) return undoCurrent();
-    if (sb) {
-      if (!Store.caps.decide) return notYet();
-      return openSuggest(LINES[S.line]);
-    }
     if (!b) return;
     if (!Store.caps.decide) return notYet();
     // a click on the pressed button takes the call back (the same record an undo writes)
@@ -2136,7 +2093,7 @@
   // true while a re-render would take something from under the reviewer's hands
   function busy() {
     var a = document.activeElement;
-    return $("dialog").open || !!document.querySelector("#card .sform") || Object.keys(S.saving).length > 0 ||
+    return $("dialog").open || Object.keys(S.saving).length > 0 ||
       !!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && $("card").contains(a));
   }
   function rerender() {
@@ -2212,11 +2169,6 @@
     initTheme();
     document.addEventListener("keydown", onKey);
     initTips();
-    // A press anywhere outside the open suggest form closes it, same as cancel.
-    document.addEventListener("mousedown", function (e) {
-      var f = document.querySelector("#card .sform");
-      if (f && !f.contains(e.target)) closeSuggest();
-    });
     document.addEventListener("click", closeDrops);
     $("card").addEventListener("click", onCardClick);
     // T.hideItemsSwitch false: no "hide with items" switch; T.hideDoneInFilters: the "hide done" switch sits in the filter row, not above the queue
@@ -2323,15 +2275,15 @@
     get KIND_LABEL() { return KIND_LABEL; }, get CALL_LABEL() { return CALL_LABEL; }, get SEV_LABEL() { return SEV_LABEL; },
     NOT_YET: NOT_YET, cards: cards,
     $: $, esc: esc, linkText: linkText, sourceLabel: sourceLabel, leadOf: leadOf, chip: chip, tipAttrs: tipAttrs, urlLink: urlLink, asList: asList, vmark: vmark, shortLink: shortLink, shortUrl: shortUrl,
-    tag: tag, copyBtn: copyBtn, newvHtml: newvHtml, valueRow: valueRow, valueRows: valueRows, refRow: refRow, pairTable: pairTable, sourcesTable: sourcesTable, srcTag: srcTag, sourceTags: sourceTags, sourceLegend: sourceLegend, fieldSources: fieldSources, tierChip: tierChip, sevChip: sevChip,
-    tierSummary: tierSummary, cur: cur, tierOf: tierOf, sevOf: sevOf, dstate: dstate, blankv: blankv, sameVal: sameVal, dirLabel: dirLabel, timeOf: timeOf, et: et,
+    tag: tag, copyBtn: copyBtn, newvHtml: newvHtml, rowName: rowName, addedRefs: addedRefs, cellRef: cellRef, valueRow: valueRow, valueRows: valueRows, refRow: refRow, pairTable: pairTable, sourcesTable: sourcesTable, srcTag: srcTag, sourceTags: sourceTags, sourceLegend: sourceLegend, fieldSources: fieldSources, tierChip: tierChip, sevChip: sevChip,
+    bulkButtons: bulkButtons, cur: cur, tierOf: tierOf, sevOf: sevOf, dstate: dstate, blankv: blankv, sameVal: sameVal, dirLabel: dirLabel, timeOf: timeOf, et: et,
     toast: toast, banner: banner, openUrl: openUrl, copyText: copyText, refilter: refilter, changed: changed, renderQueue: renderQueue, renderCard: renderCard,
     renderActive: renderActive, syncControls: syncControls, setLine: setLine, selectPipe: selectPipe, writeRoute: writeRoute, applyRoute: applyRoute,
     applySaved: applySaved, notYet: notYet, facetSelect: facetSelect, fitSelect: fitSelect, facetCounts: facetCounts, match: match, uniq: uniq, defaults: defaults,
     isItemKind: isItemKind, itemsInView: itemsInView, kindLabel: kindLabel, callText: callText, itemHead: itemHead, plural: plural,
     settled: settled, grayed: grayed, counted: counted, isOpen: isOpen, queueHides: queueHides, cardDone: cardDone, hideDoneOn: hideDoneOn, openItems: openItems, defaultTab: defaultTab, decisionText: decisionText, pipeMatches: pipeMatches,
     save: save, undoCurrent: undoCurrent, undoLast: undoLast, commit: commit, only: only, filterOnly: filterOnly, showBulkFiltered: showBulkFiltered, lineName: lineName, noteOf: noteOf, noteBox: noteBox, dropNoteSave: dropNoteSave, setStat: setStat,
-    nextUndecided: nextUndecided, decideCurrent: decideCurrent, lineActions: lineActions, routeHash: routeHash, openSuggest: openSuggest, reload: function (data) { reload(data); },
+    nextUndecided: nextUndecided, decideCurrent: decideCurrent, lineActions: lineActions, routeHash: routeHash, reload: function (data) { reload(data); },
     get STICKY() { return STICKY; }, setSticky: function (msg) { STICKY = msg || ""; banner(); }
   };
 

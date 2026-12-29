@@ -12,7 +12,7 @@
 .loc .coord, .loc .cap { font-size: 13px; margin-top: 4px; }
 .loc .attr, .tl .sub, .nrow .sub { font-size: 12px; color: var(--muted); }
 .loc .mapimg { margin-top: 10px; }
-.warnline { margin-top: 8px; padding: 6px 10px; font-size: 13px; border-left: 3px solid #d08700; background: var(--bg); }
+.warnline { margin-top: 8px; padding: 6px 10px; font-size: 13px; border-left: 3px solid var(--rule); background: var(--bg); }
 .tl { margin-top: 10px; font-size: 13px; }
 .tl .tlu { margin-top: 6px; font-weight: 600; }
 .tl table, .facts { border-collapse: collapse; margin-top: 4px; }
@@ -25,9 +25,86 @@
 .nrow { table-layout: fixed; }
 .nrow .nf { width: 24%; }
 .nrow .nv { width: 34%; }
-.chip.warn { color: var(--warn); border-color: var(--warn); }
-.chip.ingem { color: var(--accept); border-color: var(--accept); }
+.chip.ingem { color: var(--muted); border-color: var(--rule); }
+
+/* source tags: the check chip here is a phrase ("no check on file"), not a small mark, so the parts run on after the tag at every width and only what does not fit wraps under it */
+.srcs { grid-template-columns: minmax(0, 1fr); }
+.srcs .stagw { display: flex; flex-wrap: wrap; gap: 1px 6px; }
 
 /* the source link box on an item: the shared sheet styles text boxes but not this one */
 .icall input[type="url"] {
   background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; min-height: 32px; max-width: 16em; }
+
+/* the card head: the name as plain large text, then one line with the id, links and place. The name is still a link to everything on the terminal */
+.card .headrow { align-items: flex-start; flex-wrap: nowrap; }
+.card h2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; flex: 1 1 auto; min-width: 0; }
+.card h2 a.only { display: inline; min-height: 0; padding: 0; background: none; border: 0; border-radius: 0; line-height: 1.25; font-weight: 600; color: var(--ink); text-decoration: none; }
+.card h2 a.only:hover, .card h2 a.only:active { background: none; border: 0; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.card .cardhead .ctx { margin: 0 0 8px; }
+
+/* the queue tabs above the list */
+.qtabs { margin: 0; padding: 6px 10px 0; flex: 0 0 auto; }
+.qtabs button { font-size: 14px; flex: 1 1 auto; white-space: nowrap; padding-left: 6px; padding-right: 6px; }
+.qtabs button .n { color: var(--muted); font-weight: 400; }
+.qsubs { padding-top: 4px; }
+.qsubs[hidden], .qhead[hidden] { display: none; }
+.qsubs button { font-size: 13px; }
+
+/* copy for Chrome on the card head, and the batch button above the list */
+.bulkbtns button.chrome { color: var(--muted); border-color: transparent; background: none; font-size: 13px; padding: 2px 8px; }
+.bulkbtns button.chrome:hover { color: var(--accent); border-color: var(--line); }
+.scope .nplants { margin-left: 4px; }
+.scope .nplants.nchanges { margin-left: -2px; }   /* one word space after "terminals," */
+.flatcard { margin-top: 8px; }
+.flatcard .items { margin-top: 12px; }
+.qhead { display: flex; flex: 0 0 auto; padding: 6px 10px; }
+.qhead .runbtn { flex: 1 1 auto; font-size: 13px; font-weight: 600; text-align: center; white-space: nowrap; color: var(--ink); background: color-mix(in srgb, var(--ink) 6%, var(--panel)); border-color: var(--rule); }
+.qhead .runbtn:hover { background: color-mix(in srgb, var(--ink) 14%, var(--panel)); }
+/* the dialog of the batch: the size buttons and the list of changes to read before copying */
+dialog[data-kind="run"] { max-width: 760px; max-height: 88vh; overflow: auto; line-height: 1.45; }
+.runsizes { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; }
+.runsizes button { min-height: 0; padding: 3px 12px; }
+.runsizes button[aria-pressed="true"] { border-color: var(--ink); color: var(--ink); font-weight: 600; }
+.runprac { display: block; margin: 8px 0; }
+.runwarn { color: var(--warn); }
+.runfresh { color: var(--warn); font-weight: normal; font-size: 0.9em; }
+#run-err:empty { display: none; }
+.runlist { padding-left: 24px; }
+.runlist > li { margin: 10px 0; }
+.runlist ul { padding-left: 16px; }
+.runlist li li { margin: 6px 0; }
+.runval, .runlist details div { white-space: pre-line; overflow-wrap: anywhere; }
+dialog[data-kind="run"] .actions { position: sticky; bottom: -20px; background: var(--panel); padding: 10px 0; }
+
+/* On a phone the copy button goes under the name, and the tabs fit the width. */
+@media (max-width: 600px) {
+  body > header, .scope { flex-wrap: wrap; }
+  .scope { flex: 1 1 100%; min-width: 0; }
+  .scope .cbox { padding: 2px 8px; }
+  .card .bulkbtns button.chrome { padding-left: 0; }
+  .card .headrow { flex-wrap: wrap; }
+  .card h2 { flex-basis: 100%; }
+  .card .bulkbtns { margin-left: 0; }
+  /* a new row's table: the field and its value side by side, the source tags under them */
+  .nrow, .nrow tbody { display: block; }
+  .nrow colgroup, .nrow th:nth-child(3) { display: none; }
+  .nrow tr { display: grid; grid-template-columns: 2fr 3fr; border-bottom: 1px solid var(--line); }
+  .nrow th, .nrow td { border-bottom: 0; min-width: 0; }
+  .nrow td:nth-child(3) { grid-column: 1 / -1; }
+  .cardhead .tabs { gap: 0; }
+  .cardhead .tabs button { font-size: 13px; padding: 4px 6px; min-width: 0; }
+}
+/* a terminal with no suggested changes: the one "checked" line and its unit table. Narrower than 40em, the table's box scrolls sideways */
+.line .checked-say { margin: 6px 0 8px; max-width: 70em; }
+.line .units-wrap { overflow-x: auto; max-width: 100%; }
+table.pair.units { min-width: 40em; }
+table.pair.units th { font-weight: 600; font-size: 12.5px; color: var(--muted); text-align: left; }
+table.pair.units th:nth-child(1) { width: 28%; } table.pair.units th:nth-child(2) { width: 16%; } table.pair.units th:nth-child(3) { width: 7rem; } table.pair.units th:nth-child(4) { width: 7.5rem; } table.pair.units th:nth-child(5) { width: auto; }
+table.pair.units tr.other td { color: var(--muted); opacity: .6; }
+table.pair.units tr.due td { font-weight: 600; background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.line .units-say { margin: 2px 0 6px; font-size: 13px; }
+/* the status menu: a group box over its statuses; country and status read as one group, so only the last keeps the divider */
+#f-status .sgroup { margin-top: 2px; }
+#f-status .schild { padding-left: 18px; }
+#f-status .none { color: var(--muted); opacity: .55; }
+#f-country:has(~ #f-status:not([hidden])) { border-right: 0; padding-right: 0; }

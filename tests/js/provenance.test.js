@@ -191,7 +191,7 @@ test("pipelines details: without ReviewGeo the text and facts still render", fun
   });
 });
 
-test("pipelines new row: every data point first, then every source link in one sources table, as on the GOGPT and LNG pages", function () {
+test("pipelines new row: every data point with its source links beside it, as on the GOGPT and LNG pages", function () {
   var cap = "window.__T = null; (function () { var d = window.ReviewApp.define; window.ReviewApp.define = function (t) {" +
     " var f = typeof t === 'function' ? function (A) { return (window.__T = t(A)); } : (window.__T = t); return d.call(this, f); }; })();";
   var store = {caps: {decide: true}, whoami: function () { return Promise.resolve("BL"); },
@@ -201,10 +201,33 @@ test("pipelines new row: every data point first, then every source link in one s
   return P.booted.then(function () {
     var h = P.ctx.__T.lineBody({kind: "new_row", proposed_values: {Name: "Lowman lateral", Status: "proposed"},
                                 proposed_refs: {"Name Ref": ["https://example.org/a"], "Status Ref": ["https://example.org/b"]}});
-    var order = ["<td>Name</td>", "<td>Status</td>", ">sources<", "<td>Name Ref</td>", "<td>Status Ref</td>"];
+    var order = ["<td>Name</td>", 'href="https://example.org/a"', "<td>Status</td>", 'href="https://example.org/b"'];
     var at = order.map(function (s) { return h.indexOf(s); });
     at.forEach(function (i, n) { assert.ok(i >= 0, order[n] + " present"); if (n) assert.ok(i > at[n - 1], order[n] + " after " + order[n - 1]); });
     assert.doesNotMatch(h, /unchecked/, "no check marks when the candidate's links were not checked");
+  });
+});
+
+test("pipelines source tags: a link is in this cell, on another row, or new, and the owners tab's rows are their own", function () {
+  var A1 = "https://www.kept.com/a", B1 = "https://www.other.com/b", C1 = "https://www.fresh.com/c", O1 = "https://www.owner.com/o";
+  function ln(k, x) { return Object.assign({key: "a::" + k, pid: "P1", dir: "a", kind: "fill", column: "Status", severity: "major", tier: "high", decision: null, verifications: [], ref_col: "Status [ref]"}, x); }
+  var db = {}; db[A1] = {"Status [ref]": [5]}; db[B1] = {"Status [ref]": [6]}; db[O1] = {"owners tab Owner [ref]": ["o5"]};
+  var data = {built: "2026-10-01T00:00:00-04:00", dirs: ["a"], scope: {commodity: "gas", countries: ["X"]}, pipelines: [{pid: "P1", name: "Test Pipeline", commodity: "gas", fuel: "gas", scope_countries: ["X"], items: [],
+    segments: [{sheet_row: 5, segment: "one"}, {sheet_row: 6, segment: "two"}], db_refs: db,
+    lines: [ln("s", {sheet_row: 5, current_refs: [A1], proposed_refs: [A1, B1, C1], ref_cell: [A1, B1, C1]}),
+            ln("o", {kind: "oo", sheet_row: 5, column: "Owner", ref_col: "Owner [ref]", current_refs: [], proposed_refs: [O1], ref_cell: [O1]})]}]};
+  var none = function () { return Promise.resolve([]); };
+  var P = stub.page({globals: {StaticStore: {caps: {decide: true}, whoami: function () { return Promise.resolve("BL"); }, load: function () { return Promise.resolve(data); }, decide: none, item: none}},
+    before: opts_geo(), after: [[PIPELINES_EXT, "ext.js"]]});
+  return P.booted.then(function () {
+    var A = P.app.api, p = A.cards()[0];
+    function tag(u, k) { return A.srcTag(u, p, {col: k === "o" ? "owners tab Owner [ref]" : "Status [ref]", units: k === "o" ? ["o5"] : [5]}); }
+    assert.match(tag(A1), /stag-db/);
+    assert.match(tag(B1), /stag-elsewhere/);
+    assert.match(tag(B1), /in sheet: Status \(another row\)/);
+    assert.match(tag(C1), /stag-new/);
+    assert.match(tag(O1, "o"), /stag-db/);
+    assert.match(tag(O1), /in sheet: owners tab Owner/);
   });
 });
 

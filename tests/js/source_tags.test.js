@@ -73,7 +73,7 @@ test("each link on a plant gets one publisher tag, numbered across the plant's c
   var P = page(dataset());
   return P.booted.then(function () {
     var plant = show(P, "L1"), add = show(P, "L1#add");
-    assert.match(plant, /<th>source<\/th>/);
+    assert.doesNotMatch(plant, /<th>source<\/th>/);   // an edit lists its links once, in its Data Source row (Baird 2026-12-27)
     assert.equal(tagOf(plant, LIC).split(" ")[0], "epa-1");
     assert.equal(tagOf(plant, CASE).split(" ")[0], "abp-1");
     assert.match(plant, new RegExp('href="' + SAVED.replace(/[.?/]/g, "\\$&") + '"[^>]*>abp-1<span class="stag-saved">saved'));
@@ -87,15 +87,33 @@ test("a tag says whether the database holds the link in this cell, under another
   return P.booted.then(function () {
     var h = show(P, "L1");
     // the status edit: the case page is already in unit G1's Status Data Source; the licence is new there
-    var row = /<td class="f">Status<\/td>[\s\S]*?<\/tr>/.exec(h)[0];
+    var row = /<td class="f">Status Data Source<\/td>[\s\S]*?<\/tr>/.exec(h)[0];
     assert.match(row, /stag stag-db"[^>]*>abp-1/);
     assert.match(row, /stag stag-new"[^>]*>epa-1/);
     // the GT2 capacity edit: the saved copy of the case page is in the database under Status, not under Capacity
     assert.match(h, /abp-1<span class="stag-saved">saved<\/span><\/a> ?(<button[^>]*>[^<]*<\/button>)?<span class="stag-where">in db: Status<\/span>/);
-    // the list at the top: the card's own links, then the one only the database holds, folded
-    assert.match(h, /<details class="srclegend" open><summary>sources on this plant \(3\)<\/summary>/);
-    assert.match(h, /1 more already in the database/);
+    // the list at the top: folded, every link once, split by whether the database holds it (Baird 2026-12-28)
+    assert.match(h, /<details class="igroup srclegend" data-g="sources"><summary>sources for this plant <span class="n">\(1 new, 3 already in the database\)<\/span><\/summary>/);
+    var parts = /<div class="srcpanel">([\s\S]*?)<\/details>/.exec(h)[1].split('<div class="srcpart">');
+    assert.match(parts[1], /^new to the database <span class="n">\(1\)[\s\S]*epa-1/);
+    assert.match(parts[2], /^already in the database <span class="n">\(3\)[\s\S]*rte-1[\s\S]*abp-1[\s\S]*irishtimes-1/);
+    assert.doesNotMatch(parts[2], /stag-elsewhere/);   // the list is about no one cell, so no "not in this cell" look
+    P.app.api.S.igOpen.sources = true; P.app.api.renderCard();
+    assert.match(P.$("card").innerHTML, /<details class="igroup srclegend" data-g="sources" open>/);   // stays open while the same card is redrawn
     assert.match(h, /irishtimes-1/);
+  });
+});
+
+test("a link that backs only some of an edit's values says which; one that backs them all does not", function () {
+  var d = dataset(), l = d.plants[0].lines[1];
+  l.columns = ["Status", "Milestone: pre-construction"];
+  l.proposed_values["Milestone: pre-construction"] = "2026-03";
+  l.current_ref = []; l.refs_for = {Status: [CASE, LIC], "Milestone: pre-construction": [LIC]};
+  var P = page(d);
+  return P.booted.then(function () {
+    var row = /<td class="f">Status Data Source<\/td>[\s\S]*?<\/tr>/.exec(show(P, "L1"))[0];
+    assert.equal(row.match(/stag-backs/g).length, 1);
+    assert.match(row, /abp-1<\/a>[\s\S]*?<span class="stag-backs">backs Status<\/span>/);
   });
 });
 
@@ -121,5 +139,18 @@ test("a Latest Activity edit that bites carries a status trigger chip and says w
     var h = show(P, "L1");
     assert.match(h, />status trigger<\/span>/);
     assert.match(h, /<div class="bite">Even with this date the unit is past the two-year mark/);
+  });
+});
+
+test("s shows and hides the card's source list (Baird 2026-12-28)", function () {
+  var P = page(dataset());
+  return P.booted.then(function () {
+    show(P, "L1");
+    var d = P.ctx.document.querySelector("#card details.srclegend"), S = P.app.api.S;
+    function press() { P.listeners.keydown.forEach(function (f) { f({key: "s", target: {tagName: "BODY"}, preventDefault: function () {}}); }); }
+    press();
+    assert.equal(d.open, true); assert.equal(S.igOpen.sources, true);
+    press();
+    assert.equal(d.open, false); assert.equal(S.igOpen.sources, false);
   });
 });
