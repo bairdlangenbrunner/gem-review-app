@@ -18,23 +18,23 @@
     var KIND_LABEL = {plant: "plant-wide", reverified: "re-verified", checked: "no suggested changes", monitor: "watch item", entity: "new owner or operator to create"};
     var MONITOR_LABEL = {new_to_tracker: "watch item: new to the tracker", existing_plant: "watch item: existing plant"};
     var LEAD_LABEL = {newunits: "new unit lead", newplants: "new plant lead"};
-    var KIND_TIP = {concern: "a question the researcher raised about data already in GEM: a value that could not be checked, two sources that disagree, a possible duplicate. It never changes a cell by itself",
-                    entity: "an owner, operator or parent that is not in GEM's entity list yet. Claude in Chrome creates it from the Owner box when the ownership change goes in",
-                    new_to_tracker: "a plant or project GEM does not track at all yet. The researcher found it but it did not clear the bar for a new row (too early, too small, or too thin on evidence). Decide whether it goes into the database now, stays on the watchlist, goes to the possible-updates sheet, or comes off the list",
-                    existing_plant: "something to watch on a plant GEM already tracks: a permit in progress, an expansion, a retirement date to confirm. The plant's row is not changed by this item",
-                    lead: "the researcher found signs of a new unit or plant but not enough to write the row: no capacity, no status, or no source that states them. Decide whether it goes into the database now, gets researched further in the next batch, stays on the watchlist, goes to the possible-updates sheet, or comes off the list"};
+    var KIND_TIP = {concern: "A question from the researcher about data already in GEM. Your answer changes nothing in GEM by itself.",
+                    entity: "GEM has no record of this owner, operator or parent yet. Claude in Chrome creates it when the ownership change goes in.",
+                    new_to_tracker: "A plant GEM does not have, not ready to add: too early, too small, or too little evidence. Decide what should happen to it.",
+                    existing_plant: "Something to watch at a plant GEM already has, such as a permit in progress or an expansion. Nothing changes in GEM.",
+                    lead: "Signs of a new unit or plant, but not enough to add it yet. Decide what should happen to it."};
     // the three sections of the left list, in page order: what a card is decides where it sits (review_data.py card_kind)
     // the new tab splits its cards in two: the ones with a row to add (a new plant or new units) first, then the ones with only leads or questions
     var SECTION = {plant: "plants", addition: "proposed additions", watch: "watch list", newrows: "new rows to add", newleads: "leads and questions"};
-    var SECTION_TIP = {plant: "plants GEM tracks in this scope. On the suggestions tab: the ones with proposed cell edits, questions about existing data or owners to create. On the to check tab: the ones the batch proposed nothing for, and the units in development not updated this cycle that have nothing suggested (highlighted), which you mark checked once you have looked at them",
-                       addition: "on the new tab: the plants GEM does not track yet, and the new units the batch proposes at tracked plants, with the leads that are not ready to add yet",
-                       watch: "things to keep an eye on at plants GEM already tracks; nothing here changes a cell",
-                       newrows: "the major decisions: plants GEM does not track yet and new units at tracked plants where the batch wrote the row to add. Accepting one adds it to the database",
-                       newleads: "the smaller calls: leads, watch items and questions on whether something is new. No row is written yet, so nothing here adds to the database by itself"};
+    var SECTION_TIP = {plant: "Plants GEM already has.",
+                       addition: "Plants GEM does not have yet, and new units at plants it does.",
+                       watch: "Things to keep an eye on at plants GEM already has. Nothing here changes GEM.",
+                       newrows: "New plants and units that are ready to add. Accept the ones that belong in GEM.",
+                       newleads: "Possible new plants and units without enough evidence yet, and questions about them. Nothing here is added to GEM."};
     var BY_PLANT = {};         // GEM plant id -> {plant: card index, addition: card index, watch: card index}
-    var TIER_TIP = {high: "green: one fully checked source (a status change needs two independent publishers)",
-                    medium: "yellow: a single source on a status change, or a source that only partly supports the value",
-                    low: "red: a single weak or unchecked source"};
+    var TIER_TIP = {high: "High confidence: a checked source states this. A status change needs two separate publishers.",
+                    medium: "Medium confidence: a status change with only one source, or a source that supports only part of this. Read the source first.",
+                    low: "Low confidence: one weak or unchecked source. Look for a better one before you accept it."};
     var CONCERN_ISSUE = {unverified_value: "a value could not be checked against its source", conflict: "two sources disagree",
                          duplicate: "this may duplicate another row", missing_source: "a value has no source link",
                          capacity: "the capacity figure needs a closer look", status: "the status needs a closer look",
@@ -163,22 +163,26 @@
       });
       return Object.keys(ids).length;
     }
-    // the changes a reviewer can see on the plants in view (Baird 2026-12-23): under the filters and "hide done", the major changes while the cards
-    // show only their major tab, and the minor ones too once the + has opened the other tabs (or a card is open on one of them)
-    function minorShown() { return !!A.S.moreTabs || (A.S.tab !== "major" && A.S.tab !== "items"); }
-    function changesInView() {
-      var fs = FS(), q = fs.q.trim().toLowerCase(), S = A.S, hd = A.hideDoneOn(), minor = minorShown(), n = 0;
+    // how far the review is (Baird 2026-12-30): the decisions the other filters leave in view, counted by the same rule as the decision menu, so what is
+    // left here is always the number beside "undecided" there. Minor changes are held by default and optional, so they are counted apart
+    function progress() {
+      var fs = FS(), q = fs.q.trim().toLowerCase(), all = A.itemsInView(fs), r = {total: 0, made: 0, items: 0, minor: 0};
       plants().forEach(function (p) {
-        if (p.statewide || hiddenDone(p)) return;
         p.lines.forEach(function (l) {
-          if (!A.match(l, p, fs, null, q)) return;
-          if (hd && !A.isOpen(l) && !S.stay[l.key]) return;
-          if (!minor && A.sevOf(l) === "minor") return;
-          n++;
+          if (!A.counted(l) || !A.match(l, p, fs, "decision", q)) return;
+          if (A.sevOf(l) === "minor") { if (!l.decided_by) r.minor++; return; }
+          r.total++;
+          if (A.dstate(l) !== "undecided") r.made++;
+        });
+        if (all || A.itemsInView(fs, null, p)) p.items.forEach(function (it) {
+          if (!A.match(it, p, fs, "decision", q)) return;
+          r.total++; r.items++;
+          if (A.dstate(it) !== "undecided") r.made++;
         });
       });
-      return n;
+      return r;
     }
+    function num(n) { return String(n).replace(/\B(?=(\d{3})+$)/g, ","); }
     function plantCounts(values, keyOf, skip) {
       var fs = FS(), q = fs.q.trim().toLowerCase(), seen = {}, out = {};
       values.forEach(function (k) { out[k] = 0; seen[k] = {}; });
@@ -277,7 +281,7 @@
       if (cardKind(p) !== "plant" || sel.indexOf(PRIORITY) < 0 || !isPriority(p)) return "";
       if (ss.some(function (s) { return sel.some(function (x) { return statusKey(x) === statusKey(s); }); })) return "";
       var nq = (p.items || []).filter(statusQuestion).length;
-      if (nq) return '<a href="#" data-tab="items"' + ' class="qbtn"' + tipAttrs("this plant is outside in development, but a question asks about its status or retirement, so it shows here with all its suggestions") + "><b>see " +
+      if (nq) return '<a href="#" data-tab="items"' + ' class="qbtn"' + tipAttrs("This plant is not in development. It is listed because of a question about its status or retirement. Click to read it.") + "><b>see " +
         plural(nq, "question") + " about its status or retirement " + (noChanges(p) ? "in the items below &darr;" : "on the items tab &rarr;") + "</b></a>";
       return "<b>" + (changesStatus(p) ? ((p.lines || []).some(function (l) { return l.marked_major; }) ? "marked as a major change to decide" : "a status or retirement change is suggested here") : "another card for this plant has a change to decide") + "</b>";
     }
@@ -295,16 +299,14 @@
     function bffNewRow(l) {
       var b = l.bff, adds = b ? bffAdds(b) : [];
       if (!adds.length) return "";
-      return '<div class="bffnew"' + tipAttrs("this plant is already in the Beyond Fossil Fuels gasDB (" + (b.source || "") + "): one BFF plant in the country has the same name " +
-        "and sits within 3 km, or has the same total capacity when GEM has no point yet, and no GEM plant holds it. A unit code is given only for a clear pair. " +
-        "In the web form, add each to Other IDs with the type Beyond Fossil Fuels.") + "><b>Beyond Fossil Fuels ID</b>: " + adds.join("; ") + "</div>";
+      return '<div class="bffnew"' + tipAttrs("Beyond Fossil Fuels already lists this plant: the name matches, and so does the location or the total capacity." +
+        "\nIn the web form, add each code to Other IDs with the type Beyond Fossil Fuels." + (b.source ? "\nMatched against " + b.source + "." : "")) + "><b>Beyond Fossil Fuels ID</b>: " + adds.join("; ") + "</div>";
     }
     function bffNote(p) {
       var b = p.bff;
       if (!b) return "";
       var adds = bffAdds(b);
-      var tip = "Beyond Fossil Fuels gasDB IDs, from the GEM-BFF crosswalk (" + (b.source || "no file") + "). An ID is listed to add only when the crosswalk notes raise no doubt, " +
-        "the two points are within 3 km and no other GEM plant holds it. In the web form, add it to Other IDs with the type Beyond Fossil Fuels.";
+      var tip = "This plant's ID in the Beyond Fossil Fuels gas database." + (adds.length ? "\nIn the web form, add it to Other IDs with the type Beyond Fossil Fuels." : "") + (b.source ? "\nMatched against " + b.source + "." : "");
       if (adds.length) return '<span class="bff"' + tipAttrs(tip) + "><b>Beyond Fossil Fuels ID to add</b>: " + adds.join("; ") + "</span>";
       var have = (b.plant && b.plant.have) || [];
       var nu = (b.units || []).filter(function (u) { return (u.have || []).length; }).length;
@@ -342,21 +344,21 @@
         if (!xs.length) return "";
         var have = xs.filter(avail), k = have.filter(on).length;
         return '<label class="check sgroup"' + tipAttrs(tip) + '><input type="checkbox" data-group="' + id + '"' + (have.length ? "" : " disabled") + (have.length && k === have.length ? " checked" : "") + (k && k < have.length ? ' data-partial="1"' : "") + "> <b>" + label + "</b></label>" +
-          xs.map(function (s) { var ok = avail(s); return '<label class="check schild' + (ok ? "" : " none") + '"' + (ok ? "" : tipAttrs("no plant on this page has this status")) + '><input type="checkbox" value="' + esc(s) + '"' + (ok ? "" : " disabled") + (on(s) ? " checked" : "") + "> " + esc(s) + " (" + (counts[s] || 0) + ")</label>"; }).join("");
+          xs.map(function (s) { var ok = avail(s); return '<label class="check schild' + (ok ? "" : " none") + '"' + (ok ? "" : tipAttrs("No plant on this page has this status.")) + '><input type="checkbox" value="' + esc(s) + '"' + (ok ? "" : " disabled") + (on(s) ? " checked" : "") + "> " + esc(s) + " (" + (counts[s] || 0) + ")</label>"; }).join("");
       }
       function newBox(s, tip, cls, have) {
         var ok = have != null ? have > 0 : news.indexOf(s) >= 0;
-        return '<label class="check sgroup' + cls + (ok ? "" : " none") + '"' + tipAttrs(ok ? tip : "no plant like this on this page") + '><input type="checkbox" value="' + esc(s) + '"' + (ok ? "" : " disabled") + (on(s) ? " checked" : "") + "> <b>" + esc(s) + " (" + (counts[s] || 0) + ")</b></label>";
+        return '<label class="check sgroup' + cls + (ok ? "" : " none") + '"' + tipAttrs(ok ? tip : "No plant on this page fits this.") + '><input type="checkbox" value="' + esc(s) + '"' + (ok ? "" : " disabled") + (on(s) ? " checked" : "") + "> <b>" + esc(s) + " (" + (counts[s] || 0) + ")</b></label>";
       }
       var restOn = ch.rest.concat([NEW_OTHER]).filter(on).length;
       box.innerHTML = '<details class="cdrop"' + (open ? " open" : "") + '><summary>status' + (restOn ? ' <span class="n">+' + restOn + "</span>" : "") + '</summary><div class="cmenu"><button type="button" class="ctoggle">' + (!n || picked(sel).length === all.length ? "deselect all" : "select all") + "</button>" +
-        group("dev", "in development", "announced, pre-construction, construction, shelved and shelved-inferred: the plants the update is about", ch.dev) +
-        newBox(NEW_DEV, "new plants and new units this page proposes adding as in development (shelved included), or with no status given", "") +
+        group("dev", "in development", "Announced, pre-construction, construction and shelved plants, the focus of this update.", ch.dev) +
+        newBox(NEW_DEV, "New plants and units to add that are in development, shelved, or have no status given.", "") +
         '<div class="snote ssep"><i>exceptions made for any unit that has planned or actual status changes found during research</i></div>' +
-        newBox(PRIORITY, "plants outside in development (operating, mothballed and so on) where a card suggests a status change, a planned retirement or a retired year, or asks about one. They show with all their suggestions. On by default", "", prio.length) +
+        newBox(PRIORITY, "Plants that are not in development but have a suggested status change or retirement, or a question about one.", "", prio.length) +
         (pline ? '<div class="snote sprio">' + pline + "</div>" : "") +
-        group("rest", "other statuses", "every status outside in development: operating, retired, cancelled and so on. Off by default, so the page stays on the plants the update is about", ch.rest).replace('class="check sgroup"', 'class="check sgroup ssep"') +
-        newBox(NEW_OTHER, "new plants and new units this page proposes adding with a status outside in development, such as operating or retired. Off by default", "") + "</div></details>";
+        group("rest", "other statuses", "Operating, retired, cancelled and other plants that are not in development. Tick to add them to the list.", ch.rest).replace('class="check sgroup"', 'class="check sgroup ssep"') +
+        newBox(NEW_OTHER, "New plants and units to add that are not in development, such as operating or retired ones.", "") + "</div></details>";
       Array.prototype.forEach.call(box.querySelectorAll("input[data-partial]"), function (i) { i.indeterminate = true; });
     }
     // header: the ticked countries as boxes, alphabetical (a country's hover lists the states shown), then the plant count.
@@ -367,18 +369,20 @@
       var fs = FS(), inView = countriesInView();
       // the plant count is the plants every filter leaves in view, each plant once however many cards it has (Baird 2026-12-09: it used to count
       // cards in the ticked countries and ignore the other filters, so it disagreed with the country menu); it adds up to the country menu's ticked counts
-      var n = plantsInView();
+      var n = plantsInView(), r = progress();
       function box(name, tip, shown) { return '<span class="cbox"' + tipAttrs(tip) + ">" + esc(shown || name) + "</span>"; }
       function sorted(xs) { return xs.slice().sort(function (a, b) { return a.localeCompare(b); }); }
       // the states are not boxes of their own (Baird 2026-12-02): a country's box lists the states shown when hovered
       var states = stateChoices().filter(function (st) { return !fs.state.length || fs.state.indexOf(st) >= 0; });
       function countryTip(k) {
         var mine = sorted(states.filter(function (st) { return realStates(k).indexOf(st) >= 0; }));
-        return "country filter: " + k + (mine.length ? "\nstates shown: " + mine.join(", ") : "");
+        return (mine.length ? "States shown: " + mine.join(", ") + "." : "This page is showing plants in " + k + ".") + "\nChange this with the filters.";
       }
       el.innerHTML = sorted(inView).map(function (k) { return box(k, countryTip(k)); }).join("") +
-        '<span class="nplants"' + tipAttrs("plants in view under the filters" + (A.hideDoneOn() ? " and hide done" : "") + ", each counted once. A plant with cards on two tabs, such as edits and proposed new units, is counted on both tabs, so the tabs can add up to more") + ">" + plural(n, "plant") + ",</span>" +
-        '<span class="nplants nchanges"' + tipAttrs("changes you can see on those plants under the filters" + (A.hideDoneOn() ? " and hide done" : "") + (minorShown() ? ", major and minor" : ": major changes only. Open the + on a card to count the minor ones too")) + ">" + plural(changesInView(), "change") + " in view</span>";
+        '<span class="nplants"' + tipAttrs("Plants that match your filters" + (A.hideDoneOn() ? " and are not done" : "") + ".\nA plant can be on two tabs, so the tab counts can add up to more.") + ">" + plural(n, "plant") + ",</span>" +
+        '<span class="nplants nchanges"' + tipAttrs("Decisions made so far, out of all that match your other filters: " + plural(r.total - r.items, "change") + " and " + num(r.items) + " questions or watch list entries" + ".") + ">" +
+          num(r.made) + " of " + num(r.total) + " " + (r.total === 1 ? "decision" : "decisions") + " made" + (r.minor ? "," : "") + "</span>" +
+        (r.minor ? '<span class="nplants nminor"' + tipAttrs("The value stays the same and only a source link is added.\nThese are optional and are held until you decide them. Press + on a card to see them.") + ">" + num(r.minor) + " minor " + (r.minor === 1 ? "change" : "changes") + " left</span>" : "");
       el.onclick = null;
     }
 
@@ -453,9 +457,9 @@
     }
     function dcMode(v) { return v === "1" || v === true ? "dc" : v === "dc" || v === "other" ? v : ""; }
     var DC_LABEL = {dc: "backup and emergency power", other: "primary power"};
-    var DC_TIP = {dc: "engine or turbine fleets kept for outages: units marked Backup Power yes, and gas-fired data centers (QC/Country checklist row 39, US only) that do not say Backup Power no",
-                  other: "plants that run as a main supply, whether to the grid, an industrial site or a data center: a data center whose generators are non-emergency (prime or bridge power, Backup Power no) is here"};
-    var IRP_TIP = "findings from a utility integrated resource plan (IRP). Untick to hide them and see primary power without the plan records";
+    var DC_TIP = {dc: "Engines and turbines kept for outages, mostly at data centers. A data center that does not say how it uses its power is here too.",
+                  other: "Plants that are a main supply of power, for the grid, an industrial site or a data center."};
+    var IRP_TIP = "Findings from a utility's long-term resource plan (IRP). Untick to hide them.";
     function renderPlantType() {
       var box = $("f-dc");
       if (!box) return;
@@ -468,7 +472,7 @@
       });
       // the IRP box sits under primary power: unticked, every record from a utility resource plan drops out (Baird 2026-12-15)
       var primaryOn = !mode || mode === "other";
-      box.innerHTML = '<details class="cdrop"' + (open ? " open" : "") + '><summary' + tipAttrs("show backup and emergency power, primary power, or both") + '>plant type' + (mode ? ' <span class="n">1 of 2</span>' : "") + '</summary><div class="cmenu">' +
+      box.innerHTML = '<details class="cdrop"' + (open ? " open" : "") + '><summary' + tipAttrs("Show backup power, primary power, or both.") + '>plant type' + (mode ? ' <span class="n">1 of 2</span>' : "") + '</summary><div class="cmenu">' +
         ["dc", "other"].map(function (k) {
           return '<label class="check"' + tipAttrs(DC_TIP[k]) + '><input type="checkbox" value="' + k + '"' + (!mode || mode === k ? " checked" : "") + "> " + DC_LABEL[k] + " (" + plural(n[k], "card") + ")</label>" +
             (k === "other" ? '<label class="check sub"' + tipAttrs(IRP_TIP) + '><input type="checkbox" data-irp="1"' + (fs.noirp ? "" : " checked") + (primaryOn ? "" : " disabled") + "> IRP (" + plural(n.irp, "card") + ")</label>" : "");
@@ -500,6 +504,20 @@
       QTAB = t;
       try { localStorage.setItem("review-qtab", t); } catch (e) { /* ignore */ }
     }
+    // the first visit in a browser opens on the first tab that lists something (Baird 2026-12-30: a page of only new plants used to open on an empty
+    // suggestions tab). Nothing is saved here, and a tab saved in the browser is never overridden
+    var PICKTAB = false;
+    try { PICKTAB = !localStorage.getItem("review-qtab"); } catch (e) { /* ignore */ }
+    function openingTab() {
+      if (!PICKTAB) return;
+      PICKTAB = false;
+      var linked = S.pipe >= 0 && plants()[S.pipe];
+      if (linked) QTAB = qtabOf(linked);
+      else QTAB = ["suggestions", "check", "new"].filter(function (t) { QTAB = t; return S.visible.some(function (i) { return qtabOf(plants()[i]) === t && !A.queueHides(i); }); })[0] || "suggestions";
+      if (QTAB !== "new") return;
+      if (linked) NEWSUB = newSubOf(linked);
+      else if (firstInQueue() == null) NEWSUB = NEWSUB === "rows" ? "leads" : "rows";
+    }
     // the new tab's two sub-tabs: cards with a row to add, and cards with only leads or questions
     function newSubOf(p) { return p.lines.length ? "rows" : "leads"; }
     function setNewSub(t) {
@@ -520,12 +538,12 @@
         if (!done) t.open++;
         if (qtabOf(p) === "new") { var u = sub[newSubOf(p)]; u.n++; if (!done) u.open++; }
       });
-      var tip = {suggestions: "plants GEM tracks with proposed edits, questions or owners to create, then the watch list",
-                 new: "plants GEM does not track yet that the batch proposes adding, and new units proposed at plants GEM already tracks",
-                 check: "plants the batch proposed nothing for, and plants in development not updated this cycle with their suggestions: look each one over, set its Last Updated and Research status in the database, then mark it checked"};
+      var tip = {suggestions: "Plants GEM already has, with changes or questions to decide. The number counts plants. The watch list is at the bottom.",
+                 new: "Plants GEM does not have yet, and new units at plants it does.",
+                 check: "Plants to look over. For each one, set Last Updated and Research status in the database, then mark it checked here."};
       box.innerHTML = [["suggestions", "suggestions"], ["check", "to check"], ["new", "new"]].map(function (t) {
         var k = c[t[0]];
-        return '<button type="button" role="tab" data-qtab="' + t[0] + '" aria-selected="' + (QTAB === t[0]) + '"' + tipAttrs(tip[t[0]] + ". " + k.open + " of the " + k.n + " listed still open") + ">" +
+        return '<button type="button" role="tab" data-qtab="' + t[0] + '" aria-selected="' + (QTAB === t[0]) + '"' + tipAttrs(tip[t[0]] + A.stillToDo(k)) + ">" +
           t[1] + ' <span class="n">' + k.n + "</span></button>";
       }).join("");
       // the row under the tabs holds only the copy batch button: the tabs carry the counts (Baird 2026-12-28). On the new tab it shows
@@ -536,7 +554,7 @@
       sbox.hidden = QTAB !== "new";
       sbox.innerHTML = [["rows", "new plants and units", SECTION_TIP.newrows], ["leads", "leads and questions", SECTION_TIP.newleads]].map(function (t) {
         var k = sub[t[0]];
-        return '<button type="button" role="tab" data-qsub="' + t[0] + '" aria-selected="' + (NEWSUB === t[0]) + '"' + tipAttrs(t[2] + ". " + k.open + " of the " + k.n + " listed still open") + ">" +
+        return '<button type="button" role="tab" data-qsub="' + t[0] + '" aria-selected="' + (NEWSUB === t[0]) + '"' + tipAttrs(t[2] + A.stillToDo(k)) + ">" +
           t[1] + ' <span class="n">' + k.n + "</span></button>";
       }).join("");
     }
@@ -579,7 +597,7 @@
       var gs = groupStats(), h = [], closeout = S.panel === "closeout", cs = captiveStats();
       if (cs.total) {
         h.push('<li data-captive="1" class="grp captive' + (FS().captive ? " sel" : "") + (!cs.open ? " done" : "") + '"' +
-          tipAttrs("captive power, rows " + CAPTIVE_ROWS.join(", ") + ": captive plants at LNG terminals (rows 6 and 44) and gas-fired data centers (row 39, US only). Click to list them together") + ">" +
+          tipAttrs("Plants that power one LNG terminal or data center instead of the grid. Click to list them.") + ">" +
           '<div class="pname">' + (!cs.open ? "✓ " : "") + 'captive power</div><div class="pmeta"><span class="grow">rows ' + CAPTIVE_ROWS.join(", ") + "</span>" +
           (cs.open ? '<span class="n todo">' + cs.open + " open of " + cs.total + "</span>" : '<span class="n">' + cs.total + " &middot; done</span>") + "</div></li>");
       }
@@ -588,7 +606,7 @@
         if (A.hideDoneOn() && s.total && !s.open && !g.panel && FS().group !== gid) return;
         var rows = (g.rows || []).filter(function (r) { return s.rows[r.row]; }).map(function (r) {
           var rs = s.rows[r.row];
-          return '<span class="grow-row' + (rs.open ? "" : " done") + '"' + tipAttrs("checklist row " + r.row + ": " + r.label + (r.optional ? " (optional)" : "")) + ">" +
+          return '<span class="grow-row' + (rs.open ? "" : " done") + '"' + tipAttrs(r.label + (r.optional ? " (optional)" : "") + "\nRow " + r.row + " of the country checklist.") + ">" +
             (rs.open ? "" : "✓ ") + "row " + r.row + " <span class=\"n\">" + (rs.open ? rs.open + " open" : rs.total) + "</span></span>";
         });
         var badge = g.panel ? '<span class="n">' + (closeout ? "open" : "click to open the panel") + "</span>" :
@@ -770,7 +788,7 @@
         if (have.length) { have.forEach(function (c) { done[c] = true; tr.push(row(c)); }); return; }
         var kn = k.cols.map(function (c) { return known[c]; }).filter(function (v) { return !blankv(v); })[0];
         tr.push('<tr class="keyrow"><td>' + esc(k.label) + "</td><td>" + (kn ? '<span class="faint">already in the database: ' + esc(kn) + "</span>" :
-          '<span class="notfound"' + tipAttrs("the research did not find this value; the researcher notes say what was searched") + ">Not found</span>") + "</td>" + (withSrc ? '<td class="s"></td>' : "") + "</tr>");
+          '<span class="notfound"' + tipAttrs("The researcher looked and did not find this. The notes say where they looked.") + ">Not found</span>") + "</td>" + (withSrc ? '<td class="s"></td>' : "") + "</tr>");
       });
       capFirst(Object.keys(vals)).forEach(function (c) { if (!done[c] && !blankv(vals[c])) tr.push(row(c)); });
       return tr.length ? '<table class="rowdata' + (withSrc ? " withsrc" : "") + '">' + tr.join("") + "</table>" : "";
@@ -807,11 +825,11 @@
       var urls = A.asList(l.proposed_refs), v = l.verifications || {}, n = urls.length;
       var k = urls.filter(function (u) { return v[u] && v[u].contains_value; }).length;
       var links = n + " source link" + (n === 1 ? "" : "s");
-      if (!n) return chip("no source link", "single", "this row cites no source link: read the researcher notes before accepting");
-      if (!k) return chip("no source verified", "single", "none of the " + links + " on this row was checked to state its value: read the sources before accepting");
+      if (!n) return chip("no source link", "single", "This has no source link. Read the researcher notes before you accept it.");
+      if (!k) return chip("no source verified", "single", "No check found the value on " + (n === 1 ? "the source page" : "any of the " + links) + ". Open " + (n === 1 ? "it" : "them") + " before you accept this.");
       if (k === n) return "";
       return chip(k + " of " + n + " sources verified", "single",
-        k + " of the " + links + " on this row loaded and states a value on the page. The marks in the table below show each link's checks");
+        "The value was found on " + k + " of the " + links + ". The marks in the table show which ones to open yourself.");
     }
 
     // a plant's lines sit under unit headings when it has several units, or both plant-wide and unit lines
@@ -831,7 +849,7 @@
     }
 
     // the tag on an add that nothing but a grid operator's queue stands behind (review_data.py queue_only, Baird 2026-12-24)
-    var QUEUE_TIP = "the only source is a grid operator's interconnection queue, or a page that copies one. No news story, permit, filing or company page was found for this project";
+    var QUEUE_TIP = "The only source is a grid operator's list of connection requests. No news, permit, filing or company page was found.";
     function queueOnlyChip() { return chip("queue only, no other source", "queueonly", QUEUE_TIP); }
     function queueOnlyCard(p) { return (p.lines || []).some(function (l) { return l.kind === "new_row" && l.queue_only; }); }
 
@@ -839,7 +857,7 @@
     // A company that is simply new is created without a question, so it carries no chip; the run dialog names it
     function ownerChips(l) {
       return ownersOf([l]).filter(function (o) { return o.check && o.check.act === "ask"; }).map(function (o) {
-        return chip("possible duplicate company", "oo", o.name + ": " + o.check.why + ": " + entityList(o.check.near) + ". Claude in Chrome asks you before it uses or creates one");
+        return chip("possible duplicate company", "oo", o.name + " may already be in GEM under another name: " + entityList(o.check.near) + " (" + o.check.why + ").\nClaude in Chrome asks you before it uses or creates one.");
       });
     }
 
@@ -948,7 +966,7 @@
         var l = links[key];
         return l && l.url ? '<a href="' + esc(l.url) + '" target="_blank" rel="noopener">' + esc(l.label) + " ↗</a>" : esc(fallback || (l && l.label) || key);
       }
-      function row(n) { return '<span class="rown"' + tipAttrs("QC/Country checklist row " + n + (ROW_LABEL[n] ? ": " + ROW_LABEL[n] : "")) + ">row " + n + "</span>"; }
+      function row(n) { return '<span class="rown"' + tipAttrs((ROW_LABEL[n] ? ROW_LABEL[n] + "\n" : "") + "Row " + n + " of the country checklist.") + ">row " + n + "</span>"; }
       function plantOf(o) { return plants()[o._p]; }
       // units: every unit a staged change touches, by what its decisions add up to
       var units = {updated: [], open: [], none: []}, itemsOnly = [], seen = {};
@@ -1422,33 +1440,8 @@
       return out;
     }
 
-    // ---- copy run for Chrome: the changes of the next 5, 10, 20, 50 or all plants in the left list as one message (Baird 2026-12-22, 2026-12-23) ----
-    // On the new tab the run is the cards of new plants and new units (Baird 2026-12-24): a new plant's project is created by the side panel (createText). The dialog lists every change in the run, which is the approval
-    // the SOP asks for before anything is typed, so copying a live run saves an accept for each change on it that had no call yet.
-    // A copied change is remembered in this browser, so the next run starts after it.
-    var RUN_SIZES = [5, 10, 20, 50, 0];                              // 0: every plant in view
-    var RUN_SIZE_KEY = "review-chrome-run-size", RUN = {size: 5, practice: false};
-    try { var rs = localStorage.getItem(RUN_SIZE_KEY); if (rs !== null && RUN_SIZES.indexOf(+rs) >= 0) RUN.size = +rs; } catch (e) { /* ignore */ }
-    // the new tab offers 5 or 10 only (Baird 2026-12-24): each card there can create a project, so a run stays short. A larger size saved from the other tabs reads as 5 here and is left saved.
-    var NEW_RUN_SIZES = [5, 10];
-    function runSizes() { return QTAB === "new" ? NEW_RUN_SIZES : RUN_SIZES; }
-    function runSize() { return runSizes().indexOf(RUN.size) >= 0 ? RUN.size : 5; }
-    function runKey() { var c = window.REVIEW_STATIC || {}; return "review-chrome-sent:gogpt|" + (c.reviewer_name || c.reviewer || ""); }
-    var SENT = null;                                                 // {batch and record id: [when its run was copied, a mark of the values copied]}
-    function sentMap() {
-      if (!SENT) { try { SENT = JSON.parse(localStorage.getItem(runKey()) || "{}") || {}; } catch (e) { SENT = {}; } }
-      return SENT;
-    }
-    function saveSent() { try { localStorage.setItem(runKey(), JSON.stringify(sentMap())); } catch (e) { /* storage blocked: remembered until the page closes */ } }
-    // a change whose proposed values or links differ from what was copied goes out again
-    function sentMark(l) {
-      var s = JSON.stringify([l.proposed_values || {}, l.proposed_refs || []].concat(l.kind === "new_row" ? [l.units || []] : [])), h = 0;
-      for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
-      return h;
-    }
-    function wasSent(l) { var r = sentMap()[l.key]; return !!r && r[1] === sentMark(l); }
-    // the run: {picked: [{p, lines, others}], ready: plants that could go, sent: changes copied before, creates: picked plants whose project gets created,
-    // fresh: changes in the picked plants not accepted yet, again: changes in the picked plants that were copied before and have no call now}.
+    // ---- copy batch for Chrome: the shared A.copyBatch, with what is particular to a plant (Baird 2026-12-22, 2026-12-23, 2026-12-30) ----
+    // On the new tab the batch is the cards of new plants and new units (Baird 2026-12-24): a new plant's project is created by the side panel (createText).
     // The run is what the left list shows (Baird 2026-12-23): the same plants in the same order, under every filter, the open tab and "hide done", and on each plant
     // the changes the filters show that are accepted or still undecided. Held, rejected and suggested changes never go, so a minor change held by default goes only once it is accepted. Copying a live run accepts the undecided ones.
     function offersAccept(l) { return A.lineActions(l).buttons.some(function (b) { return b[0] === "accept"; }); }
@@ -1461,29 +1454,33 @@
         return !(A.hideDoneOn() && d && !S.stay[l.key]);                    // "hide done" leaves a decided change off the card
       });
     }
-    function chromeRun(size, practice) {
-      var out = {picked: [], ready: 0, sent: 0, creates: 0, fresh: 0, again: 0}, all = A.cards();
-      A.S.visible.forEach(function (i) {
-        var p = all[i], k = cardKind(p);
-        if (!inQueue(p) || A.queueHides(i) || p.statewide || k === "watch") return;
-        var acc = runLines(p);
-        if (!acc.length) return;
-        if (k === "addition" ? !untracked(p) && !dbEditUrl(p) : k !== "plant" || !dbEditUrl(p)) return;
-        // a change copied before goes out again when it has no call now (its accept was undone or never reached the shared log): the list shows it as still to decide,
-        // and the message tells the side panel to leave a field that already shows the new value (Baird 2026-12-25, five Pennsylvania plants left out of a run)
-        var todo = practice ? acc : acc.filter(function (l) { return !cur(l) || !wasSent(l); });
-        out.sent += acc.length - todo.length;
-        if (!todo.length) return;
-        out.ready++;
-        if (!size || out.picked.length < size) {
-          out.fresh += todo.filter(function (l) { return !cur(l); }).length;
-          if (!practice) out.again += todo.filter(wasSent).length;
-          if (untracked(p)) out.creates++;
-          out.picked.push({p: p, lines: linesInOrder(todo), others: p.lines.filter(function (l) { return l.kind !== "checked" && todo.indexOf(l) < 0; })});
-        }
-      });
-      return out;
-    }
+    var BATCH = A.copyBatch({
+      tracker: "gogpt", sizeKey: "review-chrome-run-size", noun: "plant",
+      takes: function (p) {
+        var k = cardKind(p);
+        return inQueue(p) && !p.statewide && (k === "addition" ? untracked(p) || !!dbEditUrl(p) : k === "plant" && !!dbEditUrl(p));
+      },
+      lines: runLines,
+      isNew: untracked,
+      order: function (ls) { return linesInOrder(ls); },
+      others: function (p, todo) { return p.lines.filter(function (l) { return l.kind !== "checked" && todo.indexOf(l) < 0; }); },
+      mark: function (l) { return [l.proposed_values || {}, l.proposed_refs || []].concat(l.kind === "new_row" ? [l.units || []] : []); },
+      text: function (picked, practice) { return chromeRunText(picked, practice); },
+      lineHtml: function (p, l, fresh) { return runLineHtml(p, l, fresh); },
+      place: function (p) { return p.state; },
+      what: function () { return QTAB === "new" ? "the new plants and new units of the next cards" : "the changes of the next plants"; },
+      missing: "missing data the Validation Report lists",
+      warnings: function (lines) {
+        var out = [], owners = ownersOf(lines);
+        var make = owners.filter(function (o) { return !o.check || o.check.act === "create"; }), near = owners.filter(function (o) { return o.check && o.check.act === "ask"; });
+        if (make.length) out.push(plural(make.length, "company").replace(/companys$/, "companies") + " in this batch " + (make.length === 1 ? "is" : "are") + " not in GEM\u2019s entity list. The side panel searches again, then creates each one it does not find: " +
+          make.map(function (o) { return "<b>" + esc(o.check ? o.check.name : o.name) + "</b>" + (o.check ? " (" + esc(o.check.type || (o.check.etype !== "legal entity" ? o.check.etype : "no legal form")) + ")" : ""); }).join(", ") + ".");
+        if (near.length) out.push("The side panel asks you about " + plural(near.length, "possible duplicate") + ": " +
+          near.map(function (o) { return "<b>" + esc(o.name) + "</b> against " + esc(entityList(o.check.near)); }).join("; ") + ".");
+        return out;
+      }
+    });
+    var chromeRun = BATCH.collect;
     function chromeRunText(picked, practice) {
       if (!picked.length) return "";
       var n = picked.length, db = practice ? "practice" : "live", base = practice ? PRACTICE_BASE : DB_BASE;
@@ -1511,20 +1508,19 @@
       Object.keys(refs || {}).forEach(function (c) { (refs[c] || []).forEach(function (u) { if (links.indexOf(u) < 0) links.push(u); }); });
       return h + (links.length ? "<details><summary>" + plural(links.length, "link") + " to add</summary>" + links.map(function (u) { return "<div>" + A.linkText(u) + "</div>"; }).join("") + "</details>" : "");
     }
-    function runFresh(l) { return cur(l) ? "" : ' <span class="runfresh">not accepted yet' + (!RUN.practice && wasSent(l) ? ", copied before" : "") + "</span>"; }
-    function runRowHtml(p, l) {
-      var fresh = runFresh(l), irp = l.irp ? '<div class="runval">tick the IRP box</div>' : "";
+    function runRowHtml(p, l, fresh) {
+      var irp = l.irp ? '<div class="runval">tick the IRP box</div>' : "";
       if (l.queue_only) fresh = ' <span class="queuetag">queue only, no other source</span>' + fresh;
       if (newUnit(l)) return "<li><b>New unit " + esc(l.unit_name || "(unnamed)") + "</b>" + fresh + runFieldsHtml(l.proposed_values, l.refs_by_col) + irp + "</li>";
       return "<li><b>New plant: a new project is created with this name</b>" + fresh + runFieldsHtml(l.proposed_values, l.refs_by_col) + irp + "</li>" + (l.units || []).map(function (u, i) {
         return "<li><b>New unit " + esc(u.unit_name || String(i + 1)) + "</b>" + runFieldsHtml(u.fields, u.refs_by_col) + "</li>";
       }).join("");
     }
-    function runLineHtml(p, l) {
-      if (l.kind === "new_row") return runRowHtml(p, l);
+    function runLineHtml(p, l, fresh) {
+      if (l.kind === "new_row") return runRowHtml(p, l, fresh);
       var cols = colsInOrder(l.columns || [l.column]), links = [];
       linkGroups(l).forEach(function (g) { g.urls.forEach(function (u) { if (links.indexOf(u) < 0) links.push(u); }); });
-      return "<li><b>" + esc(lineWhere(p, l)) + "</b>" + runFresh(l) + cols.map(function (c) {
+      return "<li><b>" + esc(lineWhere(p, l)) + "</b>" + fresh + cols.map(function (c) {
         var want = (l.proposed_values || {})[c], now = nowOf(p, l, c);
         if (ADDITIVE[c]) {
           var old = String((l.current || {})[c] || "").trim(), entry = String(want || "").trim();
@@ -1535,118 +1531,13 @@
       }).join("") + (links.length ? "<details><summary>" + plural(links.length, "link") + " to add</summary>" + links.map(function (u) { return "<div>" + A.linkText(u) + "</div>"; }).join("") + "</details>" : "") +
         (l.irp && irpBoxOf(l) !== "yes" ? '<div class="runval">tick the IRP box</div>' : "") + "</li>";
     }
-    function runDialogHtml(run, text) {
-      var n = run.picked.length, edits = run.picked.reduce(function (a, x) { return a + x.lines.length; }, 0);
-      var h = "<h3>copy batch for Chrome</h3><p>Copies " + (QTAB === "new" ? "the new plants and new units of the next cards" : "the changes of the next plants") + " in the list on the left as one message for the Claude in Chrome side panel. It follows the filters, the open tab and \u201chide done\u201d, " +
-        "and takes the changes that are accepted or not decided yet, never one that is held or rejected. Read the list first: copying it is your approval of every change on it" + (RUN.practice ? "." : ", and each one not accepted yet is saved as accepted.") + " It also tells the side panel to fill in missing data the Validation Report lists, from sources it opens itself. You see those fixes in its reply.</p>" +
-        '<div class="runsizes" role="group" aria-label="how many plants"><span>plants in this run</span>' + runSizes().map(function (s) {
-          return '<button type="button" data-runsize="' + s + '" aria-pressed="' + (s === runSize()) + '">' + (s || "all") + "</button>";
-        }).join("") + '</div><label class="runprac"><input type="checkbox" id="run-practice"' + (RUN.practice ? " checked" : "") + "> use the practice database (no accept is saved and nothing is remembered as copied)</label>";
-      h += "<p><b>" + (n ? plural(n, "plant") + ", " + plural(edits, "change") + ", about " + Math.max(1, Math.round(text.length / 1000)) + ",000 characters.</b> " : "Nothing in the list on the left is ready to copy.</b> ") +
-        (run.fresh ? run.fresh + " of them " + (run.fresh === 1 ? "is" : "are") + " not accepted yet. " : "") +
-        (run.again ? run.again + " of them " + (run.again === 1 ? "was" : "were") + " copied before but " + (run.again === 1 ? "has" : "have") + " no saved call, so " + (run.again === 1 ? "it goes" : "they go") + " out again; the side panel leaves a field that already shows the new value. " : "") +
-        (run.ready > n ? plural(run.ready - n, "more plant") + " in the list after this run. " : "") +
-        (run.sent ? plural(run.sent, "change") + " left out because " +  (run.sent === 1 ? "it was" : "they were") + " copied before. " : "") +
-        "</p>";
-      if (run.creates) h += '<p class="runwarn">' + plural(run.creates, "plant") + " in this run " + (run.creates === 1 ? "is" : "are") + " not in GEM yet. The side panel creates a new project for each one, from the database's front page, then fills it in. " +
-        "Check each name below: a project cannot be deleted from here.</p>";
-      var owners = ownersOf([].concat.apply([], run.picked.map(function (x) { return x.lines; })));
-      var fresh = owners.filter(function (o) { return !o.check || o.check.act === "create"; }), near = owners.filter(function (o) { return o.check && o.check.act === "ask"; });
-      if (fresh.length) h += '<p class="runwarn">' + plural(fresh.length, "company").replace(/companys$/, "companies") + " in this run " + (fresh.length === 1 ? "is" : "are") + " not in GEM\u2019s entity list. The side panel searches again, then creates each one it does not find: " +
-        fresh.map(function (o) { return "<b>" + esc(o.check ? o.check.name : o.name) + "</b>" + (o.check ? " (" + esc(o.check.type || (o.check.etype !== "legal entity" ? o.check.etype : "no legal form")) + ")" : ""); }).join(", ") + ".</p>";
-      if (near.length) h += '<p class="runwarn">The side panel asks you about ' + plural(near.length, "possible duplicate") + ": " +
-        near.map(function (o) { return "<b>" + esc(o.name) + "</b> against " + esc(entityList(o.check.near)); }).join("; ") + ".</p>";
-      if (n > 10) h += '<p class="runwarn">This is a long run. The side panel can lose track of a long message, so check the first few plants before you leave it. 5 or 10 at a time is safer.</p>';
-      h += '<ol class="runlist">' + run.picked.map(function (x) {
-        return "<li><b>" + esc(x.p.name) + "</b>" + (x.p.state ? ", " + esc(x.p.state) : "") + "<ul>" + x.lines.map(function (l) { return runLineHtml(x.p, l); }).join("") + "</ul></li>";
-      }).join("") + "</ol>";
-      h += '<p class="err" id="run-err" role="alert"></p>';
-      return h + '<div class="actions">' + (Object.keys(sentMap()).length ? '<button type="button" data-runact="back"' + tipAttrs("forget the most recent copy, so its plants go out in the next run, and set the changes that copy accepted back to undecided. It does not undo anything already typed into the database") + ">undo most recent copy</button>" : "") +
-        '<button type="button" data-runact="close">close</button>' + (n ? '<button type="button" class="dlg-ok" data-runact="copy">' + (run.fresh && !RUN.practice ? "accept and copy " : "copy ") + plural(n, "plant") + "</button>" : "") + "</div>";
-    }
-    function showRun() {
-      var dlg = $("dialog"), run = chromeRun(runSize(), RUN.practice), text = chromeRunText(run.picked, RUN.practice);
-      dlg.setAttribute("data-kind", "run");
-      dlg.innerHTML = runDialogHtml(run, text);
-      RUN.now = {run: run, text: text};
-      if (!dlg.open) dlg.showModal();
-    }
-    function onRunDialog(e) {
-      var dlg = $("dialog");
-      if (dlg.getAttribute("data-kind") !== "run") return;
-      var size = e.target.closest("button[data-runsize]"), act = e.target.closest("button[data-runact]"), what = act && act.getAttribute("data-runact");
-      if (size) {
-        RUN.size = +size.getAttribute("data-runsize");
-        try { localStorage.setItem(RUN_SIZE_KEY, String(RUN.size)); } catch (err) { /* ignore */ }
-        showRun();
-      } else if (what === "close") dlg.close();
-      else if (what === "back") {
-        // undo most recent copy (Baird 2026-12-23): the run is forgotten, so its plants go out again, and each accept that copy saved goes back to undecided.
-        // An accept is the copy's own when the run marked it (third value), or, for a run copied before the mark existed, when it was saved within a minute of the copy.
-        // A change given another call since is left alone.
-        var m = sentMap(), last = Object.keys(m).reduce(function (a, k) { return Math.max(a, m[k][0]); }, 0);
-        var keys = Object.keys(m).filter(function (k) { return m[k][0] === last; });
-        var undo = keys.map(function (k) { return A.LINE_BY_KEY[k]; }).filter(function (l) {
-          if (!l || cur(l) !== "accept") return false;
-          var r = m[l.key], dt = Date.parse(l.decided_at || "") - last;
-          return r[2] === 1 || (r[2] === undefined && dt > -5000 && dt < 60000);
-        });
-        if (RUN.saving) return;
-        var forget = function () { keys.forEach(function (k) { delete m[k]; }); saveSent(); };
-        if (!undo.length || !A.Store.caps.decide) { forget(); showRun(); A.toast("the last copy is undone: its plants will go out again"); return; }
-        RUN.saving = true;
-        A.commit(undo.map(function (l) { return {key: l.key, undo: true}; }), "undo of the last copy for Chrome").then(function () {
-          RUN.saving = false;
-          forget();
-          A.changed();
-          showRun();
-          A.toast("the last copy is undone: " + plural(undo.length, "change") + " back to undecided");
-        }).catch(function (err) {
-          RUN.saving = false;
-          var box = $("run-err");
-          if (box) box.textContent = "The undo was not saved (" + err.message + "). Press the button again.";
-        });
-      } else if (what === "copy" && RUN.now && RUN.now.text) {
-        var m0 = sentMap(), at = Object.keys(m0).reduce(function (a, k) { return Math.max(a, m0[k][0] + 1); }, Date.now()), now = RUN.now;     // never the same stamp as an earlier run, so "put the last run back" takes one run
-        var n = now.run.picked.length, live = !RUN.practice, lines = [];
-        now.run.picked.forEach(function (x) { lines = lines.concat(x.lines); });
-        var fresh = live ? lines.filter(function (l) { return !cur(l); }) : [];
-        if (fresh.length && !A.Store.caps.decide) return A.notYet();
-        if (RUN.saving) return;
-        // the copy comes first, while the click still allows it; the accepts follow, and the run counts as copied only once they are saved
-        A.copyText(now.text, plural(n, "plant") + " copied for Claude in Chrome" + (live ? "" : " (practice database)") + ": paste into the side panel on the GEM web form");
-        var done = function () {
-          if (live) { lines.forEach(function (l) { sentMap()[l.key] = [at, sentMark(l), fresh.indexOf(l) >= 0 ? 1 : 0]; }); saveSent(); }
-          dlg.close();
-        };
-        // "saved" means in the shared log, not only in this browser: the accepts of a run of 2026-12-23 were remembered as copied and then lost.
-        // After a failed save the accepts already show on the page, so a second press has none to add and only tries the shared log again.
-        var St = A.Store, unsaved = live && St.settled && St.status().state === "error";
-        if (!fresh.length && !unsaved) return done();
-        RUN.saving = true;
-        (fresh.length ? A.commit(fresh.map(function (l) { return {key: l.key, decision: "accept", via: "chrome-run"}; }), "accept on " + plural(fresh.length, "change") + " copied for Chrome") : Promise.resolve()).then(function () {
-          return St.settled ? St.settled() : null;
-        }).then(function () {
-          RUN.saving = false;
-          done();
-          A.refilter(true);
-        }).catch(function (err) {
-          RUN.saving = false;
-          var box = $("run-err");
-          if (box) box.textContent = "The accepts were not saved (" + err.message + "), so do not paste this run yet. Press the copy button again.";
-        });
-      }
-    }
-    function onRunPractice(e) {
-      if (e.target && e.target.id === "run-practice") { RUN.practice = !!e.target.checked; showRun(); }
-    }
     function chromeButton(p) {
       var k = cardKind(p);
       if (p.statewide || k === "watch" || noChanges(p)) return "";
       var n = p.lines.filter(function (l) { return l.kind !== "checked" && cur(l) === "accept"; }).length;
       return '<button type="button" class="bulk chrome" data-chrome="1"' +
-        tipAttrs(n ? "copy this plant's " + plural(n, "accepted change") + " as a message to paste into Claude in Chrome on the GEM web form, with a link to the instructions page it follows" :
-                     "nothing here is accepted yet: this copies every proposed change that is not rejected for Claude in Chrome") + ">&#10697; copy for Chrome</button>";
+        tipAttrs(n ? "Copies this plant's " + plural(n, "accepted change") + " as a message. Paste it into Claude in Chrome on the GEM web form." :
+                     "Nothing here is accepted yet, so this copies every change you have not rejected. Paste it into Claude in Chrome on the GEM web form.") + ">&#10697; copy for Chrome</button>";
     }
 
     function info(savedWhere) {
@@ -1655,6 +1546,7 @@
         "Nothing here is in the GEM database yet, and nothing on this page can write to it. Your job is to say yes or no to each edit.</p>" +
         "<h4>what you see</h4>" +
         "<ul>" +
+        "<li><b>Top line:</b> how many decisions are made out of all that match your filters, then how many minor changes nobody has decided. Minor changes are optional.</li>" +
         "<li><b>Left list:</b> every plant in this scope, on three tabs. <b>Suggestions</b> holds the batch's changes to plants GEM tracks, in two sections. <b>Plants</b>: one card per tracked plant the batch proposes changes for, with its questions and owners to create. " +
         "<b>Watch list</b>: one card per tracked plant with something to keep an eye on. " +
         "<b>To check</b> holds the plants the batch proposed nothing for. Each shows one line, <b>no suggested changes</b>: look the plant over, set its Last Updated and Research status in the database, then mark it <b>checked</b> (or <b>hold for later</b>). A plant with suggestions stays on the suggestions tab, but its units in development that were not updated this cycle (Last Updated blank or before the cycle start) and have nothing suggested get a second card here, <b>units to check</b>, with those units highlighted. That is how the page can say every plant was looked at. A plant whose every unit already shows a Last Updated from this cycle loads grayed out as already checked in the database, so hide done drops it. <b>New</b> holds everything the batch proposes adding: one card per plant GEM does not track yet, and one \"new units at\" card per tracked plant with new unit rows, leads, or questions on whether something is new to the tracker (a possible duplicate, whether a unit exists, whether it passes the size threshold). It splits them into two sub-tabs: <b>new plants and units</b>, the major decisions, where the batch wrote the row for a new plant or new units; and <b>leads and questions</b>, the cards with only leads, watch items or questions and no row yet. " +
@@ -1671,11 +1563,13 @@
         "<li><b>Color:</b> green means one fully checked source (a status change needs two independent publishers), yellow means one source or a partial match, and red means weak. " +
         "<b>unrated</b> means no rating. Green changes default to accept; the rest default to hold.</li>" +
         "<li><b>Tags:</b> a tag marks something to look at. A change with no confidence tag is high confidence, and a link with no mark beside it loaded, states the value and names the plant. A link that failed a check shows an ✗ and which check.</li>" +
+        "<li><b>Sources:</b> beside each link's short code is the website or agency it comes from, with a year when the link's address contains a date. On a plant GEM does not have yet every source is new, so none is marked new. Point at a row to see its copy icon.</li>" +
+        "<li><b>Decision buttons:</b> when a change is longer than the screen, its buttons stay at the bottom of the card under the change's name.</li>" +
         "<li><b>Location:</b> a proposed point shows two satellite pictures, the point GEM has now and the proposed one, with links to the satellite view and the pin. A <b>needs a second look</b> chip means the researcher was unsure: check the point in the picture before accepting.</li>" +
         "<li><b>Plant-wide:</b> a plant-level field such as the location or the owner is repeated on every unit row, so one accept covers all of them.</li>" +
         "<li><b>Copy for Chrome:</b> the button at the top right of a card (or press <kbd>c</kbd>) copies the plant's <b>accepted</b> changes as one message: the plant's database page to open, each change with its current and new value and the links to add, the changes to leave alone, and a link to the public instructions page that says how to fill in the form. " +
         "Paste it into the Claude in Chrome side panel on the GEM web form. The extension must be allowed to open raw.githubusercontent.com to read the instructions. The page itself never writes to the database. Accept the changes first: with nothing accepted yet, the button copies every proposed change that is not rejected.</li>" +
-        "<li><b>Copy batch for Chrome:</b> the button above the plant list copies the accepted changes of several plants in view as one message. Pick 5, 10, 20, 50 or all, read the list of changes, then copy. " +
+        "<li><b>Copy batch for Chrome:</b> the button above the plant list copies the accepted changes of several plants in view as one message. Pick 5 or 10, read the list of changes, then copy. " +
         "It leaves out changes that wait for a new owner or operator, and starts the next run after the plants already copied from this browser. On the <b>new</b> tab the same button copies the next 5 or 10 new plants and new units: " +
         "for a plant GEM does not track yet, the side panel creates the project itself, starting from the database's front page, then fills it in.</li>" +
         "<li><b>Items</b> tab: questions the researcher raised, plants and projects to watch, and owners or operators to create. They take a call and a note, but they never change a cell.</li>" +
@@ -1800,7 +1694,7 @@
       cards_key: "plants",
       words: {card: "plant", cards: "plants", line: "change", lines: "changes"},
       searchPlaceholder: "plant name / GEM id / unit",
-      pidTip: "click to copy the GEM plant id",
+      pidTip: "Click to copy this plant's GEM ID.",
       references: true,
       // the vocabularies: the built page's tracker block (TrackerConfig.page_block) wins for calls and note rules, so the watch-item calls stay in step with review_app/checklist.py WATCH_CALLS; these are the fallbacks
       line_kinds: ["fill", "change", "delete", "plant", "reverified", "new_row", "checked"],
@@ -1819,19 +1713,19 @@
       kindLabel: function (o, KL) { return o.kind === "monitor" ? (isLead(o) ? LEAD_LABEL[o.lead_for] : MONITOR_LABEL[o.monitor_kind] || KL.monitor) : (KL[o.kind] || o.kind); },
       kindTip: function (o, KT) {
         if (o.kind === "monitor") return (isLead(o) ? KT.lead : KT[o.monitor_kind]) || "";
-        if (o.kind === "concern" && o.question) return concernHead(o) + " " + KT.concern;   // the generic heading moves to the chip when the question is the headline
+        if (o.kind === "concern" && o.question) return concernHead(o).replace(/([^.?!])$/, "$1.") + " " + KT.concern;   // the generic heading moves to the chip when the question is the headline
         return KT[o.kind] || "";
       },
       call_label: {add_to_database: "incorporate into database", hold: "hold", possible_updates: "send to possible updates", research_further: "research further", remove: "remove from watchlist", needs_research: "needs research"},
-      call_help: {add_to_database: "this belongs in GEM now: the researcher turns it into a full edit (a new row or a change) for the next batch",
-                  hold: "not sure yet, leave it on the watchlist", possible_updates: "goes on the possible-updates sheet for a later cycle",
-                  research_further: "worth a closer look before anyone adds it: the lead goes on the next batch's briefs",
-                  remove: "take it off the watchlist for good; say why in the note"},
-      call_hint: {concern: "confirmed: the concern stands and goes into the evidence file. dismissed: closed, nothing to do. needs research: back to the researcher for another pass",
-                  monitor: "incorporate into database: this belongs in GEM now, the researcher writes it up as a full edit. hold: keep watching. send to possible updates: park it on the possible-updates sheet for a later cycle. research further (leads only): a closer look in the next batch before it is added. remove from watchlist: drop it, with a note saying why",
-                  other: "noted: seen. todo: to do later. dismissed: closed"},
-      sev_tip: {major: "major change: a cell value moves. A blank is filled, a value is changed or cleared, a plant-wide field is set, or a row is added",
-                minor: "minor change: the value stands and only a source link is added (it was checked again, or the cell already has a link), or the edit is to Status Detail"},
+      call_help: {add_to_database: "It belongs in GEM. The researcher writes it up for the next batch.",
+                  hold: "Not sure yet. It stays on the watch list.", possible_updates: "Saves it on the possible updates sheet for a later cycle.",
+                  research_further: "Needs a closer look first. The next batch researches it.",
+                  remove: "Takes it off the watch list for good. Say why in the note."},
+      call_hint: {concern: "confirmed: the problem is real.\ndismissed: not a problem, closes it.\nneeds research: sends it back to be researched again.",
+                  monitor: "incorporate into database: it belongs in GEM, and the researcher writes it up.\nhold: keep watching.\nsend to possible updates: save it for a later cycle.\nresearch further (leads only): look closer in the next batch.\nremove from watchlist: drop it, with a note saying why.",
+                  other: "noted: read, nothing to do.\ntodo: to do later.\ndismissed: closed."},
+      sev_tip: {major: "Changes to a value: a blank filled, a value changed or cleared, or a new plant or unit.",
+                minor: "The value stays the same. Only a source link or a Status Detail entry is added."},
       tier_tip: TIER_TIP,
       hideFields: ["headline", "gem_unit_id", "unit_name", "group", "group_label", "checks", "monitor_kind", "lead_for", "pm_flag", "pm_note", "pm_by", "duplicate_of", "concern_type_raw", "plant_name", "validation_errors", "validation_fix", "proposed_value", "ready", "queue_only", "question", "finding", "merged_from", "recommendation_raw"],
       itemFacets: ["group"],
@@ -1841,13 +1735,13 @@
 
       slots: {
         "header-buttons": '<button type="button" id="research-btn" data-after="info-btn" aria-label="how each state or country is researched"' +
-          ' data-tip="how each state or country on this page was researched before its suggestions got here">methods</button>',
+          ' data-tip="How each state or country on this page was researched.">methods</button>',
         "queue-pane": '<div id="qtabs" class="tabs qtabs" role="tablist" aria-label="queue"></div><div id="qsubs" class="tabs qtabs qsubs" role="tablist" aria-label="new" hidden></div>' +
           // the plants heading sits above the list, not in it, so the batch button stays in view and stays there when a run empties the list (Baird 2026-12-24)
-          '<div id="qhead" class="qhead"><button type="button" id="run-btn" class="runbtn" aria-label="copy batch for Chrome" data-tip="copy the changes of the next 5, 10, 20, 50 or all plants in this list as one message for Claude in Chrome; on the new tab, the next 5 or 10 new plants and new units; shows the list first">copy batch &rarr;</button></div>',
+          BATCH.button,
         "filters": '<span id="f-country" class="countries" role="group" aria-label="country" hidden></span><span id="f-state" class="countries" role="group" aria-label="state" hidden></span><span id="f-status" class="countries" role="group" aria-label="status" hidden></span>' +
           '<span id="f-dc" class="countries ptype" role="group" aria-label="plant type"></span>' +
-          '<label data-after="f-kind" id="f-group-label"><span data-tip="the group of the GOGPT QC/Country checklist every change and item is sorted into; pick one to see everything in it, decided or not">checklist</span> <select id="f-group"></select></label>'
+          '<label data-after="f-kind" id="f-group-label"><span data-tip="Show one part of the country checklist, including what is already decided.">checklist</span> <select id="f-group"></select></label>'
       },
 
       // ---- filters ----
@@ -1907,7 +1801,7 @@
         // the status menu: the group box ticks or unticks its statuses, the toggle button does every box in the menu; all ticked is the same as none ticked
         var rb = $("research-btn"), ib = $("info-btn");
         if (rb) rb.onclick = showResearch;
-        if (ib) { ib.textContent = "guide"; ib.setAttribute("data-tip", "what the page shows and what each call does"); }     // the shared app calls it "how to" (Baird 2026-12-11)
+        if (ib) { ib.textContent = "guide"; ib.setAttribute("data-tip", "What this page shows and what each decision does."); }     // the shared app calls it "how to" (Baird 2026-12-11)
         var sbox = $("f-status");
         function statusBoxes() { return Array.prototype.slice.call(document.querySelectorAll("#f-status input[value]:not(:disabled)")); }
         function setStatus() {
@@ -2037,6 +1931,7 @@
       renderQueue: function () { renderQtabs(); if (VIEW !== "checklist") return false; renderChecklist(); return true; },
       // the queue lists one tab at a time; opening a card from the other tab (a link, j / k never cross) switches to it
       queueShows: inQueue,
+      beforePick: openingTab,
       emptyOpen: function () { return EMPTY_OPEN && firstInQueue() == null; },
       // what the card pane says when the open tab lists nothing (Baird 2026-12-10)
       emptyNote: function () {
@@ -2106,9 +2001,9 @@
           base = [];
         }
         chips = chips.concat(ownerChips(l));
-        if (l.bite) chips.push(chip("status trigger", "single", "this Latest Activity date changes the unit's status, or will within six months, through the inferred statuses (shelved after two years without news, cancelled after four): " + l.bite));
+        if (l.bite) chips.push(chip("status trigger", "single", "This date changes the unit's status now or within six months. A project counts as shelved after two years without news, and cancelled after four.\n" + l.bite));
         chips = chips.concat(base);
-        if (l.location && l.location.needs_review) chips.push(chip("needs a second look", "single", "the researcher was not sure of this point: check it against the satellite picture before accepting"));
+        if (l.location && l.location.needs_review) chips.push(chip("needs a second look", "single", "The researcher was not sure of this location. Compare it with the satellite picture before you accept it."));
         return chips;
       },
       decidedText: decidedText,
@@ -2147,7 +2042,7 @@
       // a "checked" line offers checked and hold for later instead of accept / hold / reject
       lineActions: function (l) {
         if (l.kind !== "checked") return null;
-        return {buttons: [["accept", "checked", "I looked at this plant and set its Last Updated and Research status in the database"], ["hold", "hold for later", "come back to this plant later"]]};
+        return {buttons: [["accept", "checked", "You looked at this plant and set its Last Updated and Research status in the database."], ["hold", "hold for later", "Keeps this plant on the list to come back to."]]};
       },
       decisionText: function (l) {
         if (l._autohold && cur(l) === "hold" && !l.decided_by) return "held by default: a minor change. Accept or reject it to decide it";
@@ -2197,14 +2092,14 @@
         if (it.kind !== "monitor") {
           var h = verrBox(it);
           var pv = it.kind === "concern" && (it.validation_errors || []).length ? Object.keys(it.proposed_value || {}).filter(function (k) { return String(it.proposed_value[k] || "").trim(); }) : [];
-          if (pv.length) h += '<div class="facts">' + pv.map(function (k) { return chip((k === "value" ? "" : k + ": ") + it.proposed_value[k], "single", "the researcher suggested this value without a source for it, so it is a question, not an edit"); }).join(" ") + "</div>";
+          if (pv.length) h += '<div class="facts">' + pv.map(function (k) { return chip((k === "value" ? "" : k + ": ") + it.proposed_value[k], "single", "The researcher suggests this value but has no source for it, so nothing changes unless you say so."); }).join(" ") + "</div>";
           return h;
         }
         var about = [it.capacity_mw && it.capacity_mw + " MW", it.status, it.tier && it.tier !== "untiered" && it.tier + " confidence"].filter(Boolean).join(" \u00b7 ");
         var facts = about ? ["<span>" + esc(about) + "</span>"] : [];
         if (it.duplicate_of) {
           var first = A.ITEM_BY_KEY[it.duplicate_of];
-          facts.push(chip("also staged in " + A.dirLabel(first ? first.dir : it.duplicate_of.split("::")[0]), "oo", "the same candidate was staged twice (an update batch and a discovery batch): decide it once, on the first copy, and give this one the same call"));
+          facts.push(chip("also staged in " + A.dirLabel(first ? first.dir : it.duplicate_of.split("::")[0]), "oo", "This is on the page twice. Decide the first copy, then give this one the same answer."));
         }
         return facts.length ? '<div class="facts">' + facts.join(" ") + "</div>" : "";
       },
@@ -2226,10 +2121,10 @@
         var links = siblings(p).map(function (s) {
           var c = s.card, text = s.kind === "plant" ? "plant edits" : s.kind === "check" ? "units to check" : s.kind === "watch" ? "watch list" :
             addCount(c, " and ", "proposed unit");
-          return '<a href="#" data-card="' + s.index + '"' + tipAttrs(s.kind === "check" ? "open this plant's to check card: its units in development with nothing suggested" : "open this plant's " + SECTION[s.kind] + " card") + ">" + esc(text) + " &rarr;</a>";
+          return '<a href="#" data-card="' + s.index + '"' + tipAttrs(s.kind === "check" ? "Opens this plant's card on the to check tab." : "Opens this plant's card under " + SECTION[s.kind] + ".") + ">" + esc(text) + " &rarr;</a>";
         });
-        return [dbId && '<a href="https://gem-project-db.herokuapp.com/projects/edit/' + dbId[1] + '" target="_blank" rel="noopener"' + tipAttrs("open this plant in the GEM project database") + ">project db ↗</a>",
-                /^https?:\/\//.test(p.wiki || "") && '<a href="' + esc(p.wiki) + '" target="_blank" rel="noopener"' + tipAttrs("open this plant's page on the GEM wiki") + ">wiki ↗</a>",
+        return [dbId && '<a href="https://gem-project-db.herokuapp.com/projects/edit/' + dbId[1] + '" target="_blank" rel="noopener"' + tipAttrs("Opens this plant in the GEM project database.") + ">project db ↗</a>",
+                /^https?:\/\//.test(p.wiki || "") && '<a href="' + esc(p.wiki) + '" target="_blank" rel="noopener"' + tipAttrs("Opens this plant's page on the GEM wiki.") + ">wiki ↗</a>",
                 p.statewide && "<b>statewide notes, not one plant</b>", untracked(p) && !p.statewide && "<b>not in GEM yet: a candidate plant</b>",
                 !untracked(p) && k === "addition" && "<b>new units proposed at this plant</b>", k === "watch" && "<b>watch list: nothing here changes a cell</b>",
                 p.state && esc(p.state), k === "plant" && p.units.length && plural(p.units.length, "unit"),
@@ -2241,6 +2136,15 @@
       // source tags beside every value (Dan O'Beirne 2026-12-18): one numbering per GEM plant across its edit, addition, watch and
       // to check cards; the names a reviewer knows for the publishers GOGPT cites most, keyed by host (or host suffix)
       sourceTags: true,
+      sourcePublisher: true,   // who published each link, and the year when its address says (Baird 2026-12-30)
+      publisherLabels: {
+        "eia.gov": "EIA", "epa.gov": "US EPA", "ferc.gov": "FERC", "sec.gov": "SEC", "energy.gov": "US DOE", "tceq.texas.gov": "TCEQ", "data.texas.gov": "Texas open data portal",
+        "interchange.puc.texas.gov": "Texas PUC", "ercot.com": "ERCOT", "pjm.com": "PJM", "misoenergy.org": "MISO", "psc.ky.gov": "Kentucky PSC", "azcc.gov": "Arizona Corporation Commission",
+        "google.com": "Google Maps", "drive.google.com": "Google Drive", "docs.google.com": "Google Docs", "bundesnetzagentur.de": "Bundesnetzagentur", "marktstammdatenregister.de": "MaStR"
+      },
+      allNew: untracked,       // a plant GEM does not have: every source on its card is new, so none of them says so
+      noteBelow: true,         // the note under the plant's name scrolls away with the changes: the pinned head keeps the name, one line of facts and the tabs
+      pinButtons: true,
       thermalUnits: true,      // notes: MWth and its kin in bold red (review_core linkText)
       sourceGroup: function (p) { return plantId(p) || p.pid; },
       publisherNames: {
@@ -2311,13 +2215,11 @@
         setView("plants");        // no checklist tab on the left bar any more
         $("qtabs").addEventListener("click", onQtabClick);
         if ($("qsubs")) $("qsubs").addEventListener("click", onQsubClick);
-        if ($("run-btn")) $("run-btn").addEventListener("click", showRun);
+        BATCH.wire();
         // a tab opened or folded on the card changes which changes are in view: the header count follows (after the click or key has done its work)
         var later = function () { setTimeout(renderScope, 0); };
         document.addEventListener("click", later);       // the + asks first in a dialog, so the click that opens the tabs is not on the card
         document.addEventListener("keydown", later);
-        $("dialog").addEventListener("click", onRunDialog);
-        $("dialog").addEventListener("change", onRunPractice);
       },
       afterReload: function () { renderScope(); }
     };

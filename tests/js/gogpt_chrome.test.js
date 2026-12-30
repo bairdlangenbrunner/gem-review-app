@@ -257,7 +257,7 @@ function dialogClick(P, attr, value) {
 }
 function openRun(P) { P.$("run-btn")._listeners.click.forEach(function (fn) { fn({}); }); return P.$("dialog").innerHTML; }
 
-test("a run takes 5, 10, 20, 50 or all plants, starts at 5, and the next run starts after the plants already copied", function () {
+test("a run takes 5 or 10 plants, starts at 5, and the next run starts after the plants already copied", function () {
   var P = page(many(60));
   return P.booted.then(function () {
     var copied = [];
@@ -266,8 +266,8 @@ test("a run takes 5, 10, 20, 50 or all plants, starts at 5, and the next run sta
     var h = openRun(P);
     assert.equal(P.$("dialog").open, true);
     assert.deepEqual((h.match(/data-runsize="\d+" aria-pressed="\w+">\w+/g) || []).map(function (s) { return s.replace(/.*size="(\d+)".*pressed="(\w+)">(\w+)/, "$1 $2 $3"); }),
-      ["5 true 5", "10 false 10", "20 false 20", "50 false 50", "0 false all"]);
-    [["10", 10], ["20", 20], ["50", 50], ["0", 60], ["5", 5]].forEach(function (c) {
+      ["5 true 5", "10 false 10"]);
+    [["10", 10], ["5", 5]].forEach(function (c) {
       dialogClick(P, "data-runsize", c[0]);
       assert.match(P.$("dialog").innerHTML, new RegExp(">copy " + c[1] + " plants<"));
     });
@@ -336,7 +336,7 @@ test("a run on the suggestions tab leaves out new units and new plants, watch ca
     assert.match(t, /- Microsoft: possible duplicate\. [^\n]*Microsoft Corp \(E4\), Microsoft Corporation \(E5\)\. Ask me which it is before you use or create anything\./);
     assert.match(t, /- City of Bobcat: not looked up yet\./);
     var d = openRun(P);
-    assert.match(d, /2 companies in this run are not in GEM\u2019s entity list\.[^<]*<b>Bobcat Holdings<\/b> \(LLC\), <b>City of Bobcat<\/b>/);
+    assert.match(d, /2 companies in this batch are not in GEM\u2019s entity list\.[^<]*<b>Bobcat Holdings<\/b> \(LLC\), <b>City of Bobcat<\/b>/);
     assert.match(d, /asks you about 1 possible duplicate: <b>Microsoft<\/b> against Microsoft Corp \(E4\)/);
     P.$("dialog").close && P.$("dialog").close();
     own.proposed_values["Owner(s)"] = was[0]; own.reverified = was[1]; delete own.owner_check;
@@ -366,7 +366,7 @@ test("on the new tab a run takes the cards of new units and new plants: a new pl
     var h = openRun(P);
     assert.match(h, /Copies the new plants and new units of the next cards in the list on the left/);
     assert.deepEqual(h.match(/data-runsize="\d+"/g), ['data-runsize="5"', 'data-runsize="10"'], "the new tab offers 5 or 10 only");
-    assert.match(h, /1 plant in this run is not in GEM yet\. The side panel creates a new project for each one/);
+    assert.match(h, /1 plant in this batch is not in GEM yet\. The side panel creates a new project for each one/);
     assert.match(h, /<b>New unit GT1<\/b><div class="runval">Unit name: GT1<\/div><div class="runval">Capacity \(MW\): 21\.3<\/div><details><summary>1 link to add/);
     assert.match(h, /<b>New plant: a new project is created with this name<\/b><div class="runval">Owner\(s\): Acme Power LLC \[100%\]<\/div>[\s\S]*<b>New unit 1<\/b><div class="runval">Capacity \(MW\): 300<\/div>/);
     dialogClick(P, "data-runact", "copy");
@@ -606,22 +606,24 @@ test("undo most recent copy forgets the run and takes back the accepts that copy
   });
 });
 
-test("the header counts the changes in view: under the filters and hide done, major only until the other tabs are opened", function () {
+test("the header says how many decisions are made, by the rule the decision menu uses, and counts minor changes apart", function () {
   var d = many(2);
   d.plants[1].lines[0].decision = null; d.plants[1].lines[0].reviewed = false;
-  d.plants[1].lines.push(line("L1002", "L1002:fuel", {column: "Fuel", columns: ["Fuel"], ref_col: "Fuel Data Source", gem_unit_id: "U2", unit_name: "1", severity: "minor"}));
+  d.plants[1].lines.push(line("L1002", "L1002:fuel", {column: "Fuel", columns: ["Fuel"], ref_col: "Fuel Data Source", gem_unit_id: "U2", unit_name: "1", severity: "minor", decision: null, reviewed: false}));
   var P = page(d);
   return P.booted.then(function () {
     var A = P.app.api;
-    function shown() { return (P.$("scope").innerHTML.match(/>(\d+ changes?) in view</) || [])[1]; }
+    function shown() { return P.$("scope").innerHTML.replace(/<[^>]*>/g, " ").replace(/\s+/g, " "); }
     A.FS.status = []; A.FS.decision = ""; A.S.hideDone = false; A.changed();
-    assert.equal(shown(), "2 changes", "the accepted and the open major change; the minor one is behind the +");
-    A.S.moreTabs = true; A.changed();
-    assert.equal(shown(), "3 changes");
-    A.S.moreTabs = false; A.S.hideDone = true; A.changed();
-    assert.equal(shown(), "1 change", "hide done drops Plant 1 and its accepted change");
-    A.FS.decision = "hold"; A.changed();
-    assert.equal(shown(), "1 change", "the hold view opens on the minor tab, where the change held by default is");
+    assert.match(shown(), /2 plants, 1 of 2 decisions made, 1 minor change left/);
+    A.S.hideDone = true; A.changed();
+    assert.match(shown(), /1 plant, 1 of 2 decisions made/, "hide done and the decision filter change what is listed, not how far the review is");
+    A.FS.decision = "undecided"; A.changed();
+    assert.match(shown(), /1 of 2 decisions made/);
+    assert.equal(A.facetCounts("decision", ["undecided"]).undecided, 1);
+    A.FS.decision = ""; A.FS.q = "Plant 1"; A.changed();
+    assert.match(shown(), /1 of 1 decision made/);
+    assert.doesNotMatch(shown(), /minor/);
   });
 });
 

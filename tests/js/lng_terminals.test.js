@@ -85,9 +85,9 @@ test("the left list has two tabs, each with two under it, that always show, and 
   return P.booted.then(function () {
     var A = P.app.api, listed = function () { return A.S.visible.filter(function (i) { return !A.queueHides(i); }).map(function (i) { return A.cards()[i].name; }); };
     A.renderQueue();
-    assert.match(P.$("qtabs").innerHTML, /suggestions <span class="n">3<.*new <span class="n">2</);
+    assert.match(P.$("qtabs").innerHTML, /suggestions <span class="n">3<[\s\S]*new <span class="n">2</);
     assert.doesNotMatch(P.$("qtabs").innerHTML, /data-qtab="check"/);
-    assert.match(P.$("qsubs").innerHTML, /changes <span class="n">2<.*to check <span class="n">1</);
+    assert.match(P.$("qsubs").innerHTML, /changes <span class="n">2<[\s\S]*to check <span class="n">1</);
     A.selectPipe(0); assert.equal(listed().sort().join("|"), "Settled LNG Terminal|Testport LNG Terminal");
     assert.equal(P.$("qhead").hidden, false);
     A.selectPipe(1); assert.equal(listed().join("|"), "Quiet LNG Terminal");

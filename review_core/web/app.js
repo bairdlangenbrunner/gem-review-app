@@ -9,7 +9,7 @@
   var W = {card: "card", cards: "cards", line: "change", lines: "changes"};   // the words for a card and a line (T.words)
 
   // ---- Store adapter: the local loopback server; the Apps Script page (gas.js) or the single-file page (static_store.js) supply their own ----
-  var NOT_YET = "this server cannot record decisions";
+  var NOT_YET = "Decisions cannot be saved from this page, so the buttons are off.";
   var LOOPBACK = {
     caps: {decide: false},
     _json: function (r) {
@@ -66,8 +66,8 @@
   var OTHER_CALLS = ["noted", "todo", "dismissed"];
   var NOTE_REQUIRED = {};    // "kind:call" pairs that need a note saying why
   var CALL_LABEL = {needs_research: "needs research"};
-  var CALL_HELP = {confirmed: "the concern stands", dismissed: "the concern is closed", needs_research: "goes back to the researcher",
-                   noted: "seen, nothing to do", todo: "to do later"};
+  var CALL_HELP = {confirmed: "The problem is real.", dismissed: "Not a problem. Closes it.", needs_research: "Sends it back to be researched again.",
+                   noted: "Read, and nothing to do.", todo: "Keeps it on the list to do later."};
   var CALL_HINT = {};
   var VERB = {accept: "accepted", hold: "held", reject: "rejected", suggest: "suggested"};
   var $ = function (id) { return document.getElementById(id); };
@@ -85,8 +85,8 @@
   // severity (review_data.py): a MAJOR change moves a cell value; a MINOR change leaves the value as it is and only adds a Data Source link.
   var SEV = ["major", "minor"];
   var SEV_LABEL = {major: "major changes", minor: "minor changes"};
-  var SEV_TIP = {major: "major change: a cell value moves. A blank is filled, a value is changed or cleared, or a row is added",
-                 minor: "minor change: the value was checked again and stands. Only a Data Source link is added"};
+  var SEV_TIP = {major: "Changes to a value: a blank filled, a value changed or cleared, or a row added.",
+                 minor: "The value stays the same. Only a source link is added."};
   function sevOf(l) { return l.severity || "major"; }
   var TIER_TIP = {};
 
@@ -126,7 +126,7 @@
   // (the same pattern as LOCAL_PATH_RE in the researcher's state_gate.py, which stops such notes before staging)
   var URL_RE = /https?:\/\/[^\s<]+[^\s<.,;:)'"]/g;
   var LOCAL_PATH_RE = /(?<![\w\/.])(?:(?:work|batches|data|upstream|scripts|tmp)\/[^\s<]+[^\s<.,;:)'"]|\/Users\/[^\s<]+[^\s<.,;:)'"]|~\/[^\s<]+[^\s<.,;:)'"]|\/tmp\/[^\s<]+[^\s<.,;:)'"])|\b[\w-]+\.(?:xlsx|xls|csv|json|zip|parquet)\b/gi;
-  var LOCAL_TIP = "a file on the researcher's own computer: it can't be opened from here, so ask them for the web address or the steps to get it";
+  var LOCAL_TIP = "This file is on the researcher's own computer, so it can't be opened from here. Ask them for the web address.";
   function localText(t) {
     return t.replace(LOCAL_PATH_RE, function (f) { return '<span class="localpath" title="' + LOCAL_TIP + '">' + f + "</span>"; });
   }
@@ -134,7 +134,7 @@
   // heat input figure is never read as electrical capacity (Dan O'Beirne 2026-12-23: UK data center permits give thermal input only).
   // Other trackers leave it off and their notes read as before.
   var THERMAL_RE = /\b(?:MW\s?th|MWt|MW\s+thermal|megawatts?\s+thermal)\b/gi;
-  var THERMAL_TIP = "thermal input: the fuel burned, not electrical output. Never enter it as the capacity";
+  var THERMAL_TIP = "Heat from the fuel burned, not electricity produced. Never enter it as the capacity.";
   function markText(t) {
     if (!T.thermalUnits) return localText(t);
     return localText(t).replace(THERMAL_RE, function (u) { return '<span class="mwth" title="' + THERMAL_TIP + '">' + u + "</span>"; });
@@ -296,6 +296,7 @@
     });
     S.countText = nl + " " + (nl === 1 ? W.line : W.lines) + (ni ? " + " + plural(ni, "item") : "") +
       " on " + (function (n) { return n + " " + (n === 1 ? W.card : W.cards); })(T.cardsInView ? T.cardsInView() : S.visible.length);
+    if (T.beforePick) T.beforePick();      // S.visible is filled and no card is picked yet: a tracker with queue tabs settles which one opens
     if (S.visible.indexOf(S.pipe) < 0 || (hideDoneOn() && queueHides(S.pipe))) {
       var keepIn = S.visible.filter(function (i) { return !queueHides(i); });
       // the next card after the one just finished, else the first; none left shows the all-done note
@@ -387,7 +388,7 @@
     if (hdL) {
       var waits = !!S.hideDone && !hideDoneOn();
       if (hdL.classList) hdL.classList.toggle("waits", waits);
-      if (waits) hdL.setAttribute("data-tip", "hide done is waiting: the decision filter is listing decided " + W.lines + ", so they are shown. Set decision to undecided or any to use it");
+      if (waits) hdL.setAttribute("data-tip", "Has no effect right now, because the decision filter is set to show decided " + W.lines + ". Set that filter to undecided or any to use this.");
       else hdL.removeAttribute("data-tip");
     }
     if (T.renderChips) T.renderChips();
@@ -550,7 +551,7 @@
       var dots = {};
       p.lines.forEach(function (l) { dots[tierOf(l)] = 1; });
       var dd = ["high", "medium", "low"].filter(function (t) { return dots[t]; })
-        .map(function (t) { return '<span class="dot ' + t + '" data-tip="' + t + ' confidence" role="img" aria-label="' + t + ' confidence"></span>'; }).join("");
+        .map(function (t) { return '<span class="dot ' + t + '" data-tip="At least one change here has ' + t + ' confidence." role="img" aria-label="' + t + ' confidence"></span>'; }).join("");
       var ts = p._tsev || {}, parts = SEV.filter(function (s) { return ts[s]; }).map(function (s) { return ts[s] + " " + s; });
       var badge = p._todo ? '<span class="n todo">' + (parts.length ? parts.join(" &middot; ") : p._todo) + " to decide</span>"
         : (p._n ? '<span class="n">' + p._n + " &middot; done" + (openItems(p) ? " &middot; " + plural(openItems(p), "item") + " open" : "") + "</span>" : (p._ni ? '<span class="n">' + itemCount(p) + "</span>" : '<span class="n"></span>'));
@@ -597,9 +598,11 @@
   function chip(text, cls, tip, note) {
     return '<span class="chip' + (cls ? " " + cls : "") + '"' + (tip ? ' tabindex="0"' + tipAttrs(tip, note) : "") + ">" + esc(text) + "</span>";
   }
+  // the last line of a tab's hover text: how many of its cards are still open; nothing on an empty tab
+  function stillToDo(k) { return k.n ? "\n" + k.open + " of " + k.n + " still to do." : ""; }
   function tipAttrs(tip, note) {
     return ' data-tip="' + esc(tip) + '"' + (note ? ' data-tip-note="' + esc(note) + '"' : "") +
-      ' aria-description="' + esc(tip + (note ? ". note: " + note : "")) + '"';
+      ' aria-description="' + esc(tip + (note ? (/[.!?]$/.test(tip) ? " " : ". ") + "note: " + note : "")) + '"';
   }
   // Tags mark the exception, or something the reviewer must act on (Baird 2026-12-28): no tag means high confidence, a link that passed
   // its checks, a plain fill or change. The facts stay in the data, the filters and the color of the value.
@@ -607,7 +610,7 @@
     var t = tierOf(l);
     if (t === "high") return "";
     return chip(t === "untiered" ? "unrated" : t, t === "untiered" ? "" : t,
-      t === "untiered" ? "no confidence rating on this record: defaults to hold" : (TIER_TIP[t] || t + " confidence"));
+      t === "untiered" ? "Nobody rated how sure this " + W.line + " is. Check its sources before you accept it." : (TIER_TIP[t] || "The sources behind this " + W.line + " are " + (t === "low" ? "weak" : "not conclusive") + ". Check them before you accept it."));
   }
   // the minor changes sit on their own tab, so no chip says so; a tracker can still draw its own (T.sevChip)
   function sevChip(l) { return T.sevChip ? T.sevChip(l) : ""; }
@@ -615,16 +618,16 @@
   function vmark(u, l) {
     if (T.vmark) return T.vmark(u, l);
     var v = (l.verifications || {})[u], who = W.card;
-    if (!v) return chip("unchecked", "", "no verification record for this link: url_verifier.py did not check it at staging, so whether it loads, states the value or names the " + who + " is unknown");
+    if (!v) return chip("unchecked", "", "Nobody has checked this link yet. Open it and look for the value and the " + who + "'s name.");
     var bad = [];
     if (!v.ok) bad.push("load");
     if (!v.contains_value) bad.push("value");
     if (!v.name_found) bad.push("name");
     if (!bad.length) return "";
-    var tip = "link checks:\n" +
-      (v.ok ? "✓" : "✗") + " loads: the page fetched and its text is readable\n" +
-      (v.contains_value ? "✓" : "✗") + " states value: the proposed value is on the page\n" +
-      (v.name_found ? "✓" : "✗") + " names " + who + ": the " + who + "'s name is on the page";
+    var tip = "What an automatic check of this link found:\n" +
+      (v.ok ? "✓" : "✗") + (v.ok ? " the page opens\n" : " the page did not open\n") +
+      (v.contains_value ? "✓" : "✗") + (v.contains_value ? " the new value is on it\n" : " the new value was not found on it\n") +
+      (v.name_found ? "✓" : "✗") + (v.name_found ? " the " + who + "'s name is on it" : " the " + who + "'s name was not found on it");
     return chip("✗ " + bad.join(", "), "bad", tip, v.note);
   }
   // a URL shortened for the table: host + path, decoded, Wayback shown as "archive › <origin>"
@@ -718,6 +721,17 @@
     });
     return (STAGS[g] = t);
   }
+  // who published a link and when (T.sourcePublisher), as far as its address says: the site's name (T.publisherLabels by host, else the host),
+  // then the year when the address carries a date (/2025/03/ or 2025-03-14). A docket or case number is not a date, so nothing is guessed from one
+  function publisherLabel(u) {
+    var k = srcKey(u), host = k.split(/[\/?]/)[0].replace(/:\d+$/, ""), names = T.publisherLabels || {}, parts = host.split("."), nm = "";
+    for (var i = 0; i < parts.length - 1 && !nm; i++) nm = names[parts.slice(i).join(".")] || "";
+    if (!nm) nm = host.length > 28 && parts.length > 2 ? parts.slice(SLD[parts[parts.length - 2]] ? -3 : -2).join(".") : host;
+    var y = /\/((?:19|20)\d\d)\/(?:0?[1-9]|1[0-2])\//.exec(k) || /(?:^|[^\d])((?:19|20)\d\d)-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])(?!\d)/.exec(k);
+    return nm + (y ? ", " + y[1] : "");
+  }
+  // a card for a plant the database does not hold at all (T.allNew): every link on it is new, so no link says so
+  function allNew(p) { return !!(T.allNew && T.allNew(p)); }
   function shortCol(c) { return String(c).replace(/ (Data Source|\[ref\])$/, ""); }
   // what the tags call the place the tracker keeps its data: "db", or "sheet" for a tracker kept in a spreadsheet (T.dbNoun)
   function dbNoun() { return T.dbNoun || "db"; }
@@ -751,15 +765,17 @@
       return shortCol(c) + (c === opts.col ? " (another " + (T.unitNoun || "unit") + ")" : "");
     });
     var state = here || (opts.list && other.length) ? "db" : other.length ? "elsewhere" : "new";   // opts.list: the list at the top, which is about no one cell
-    var say = opts.list && other.length ? "in the " + dbLong() + " under " + other.join(", ") : here ? "already in this source cell in the " + dbLong() + ": nothing to add" :
-      other.length ? "in the " + dbLong() + " under " + other.join(", ") + ", not in this cell yet" :
-        sourceTags(p).partial ? "not in this cell yet" : "not in the " + dbLong() + " yet";
-    var h = '<a class="stag stag-' + state + '" href="' + esc(u) + '" target="_blank" rel="noopener"' + tipAttrs(u + "\n" + say + (saved ? "\nsaved copy (Wayback Machine)" : "")) + ">" +
+    var say = opts.list && other.length ? "Already in the " + dbLong() + ", under " + other.join(", ") + "." : here ? "Already in the " + dbLong() + " for this value. Nothing to add." :
+      other.length ? "New for this value. The " + dbLong() + " already has it under " + other.join(", ") + "." :
+        sourceTags(p).partial ? "New for this value." : "New: not in the " + dbLong() + " yet.";
+    var h = '<a class="stag stag-' + state + '" href="' + esc(u) + '" target="_blank" rel="noopener"' + tipAttrs(u + "\n" + say + (saved ? "\nThis is a saved copy on the Wayback Machine." : "")) + ">" +
       esc(e.tag) + (saved ? '<span class="stag-saved">saved</span>' : "") + "</a>";
     if (opts.bare) return h;
     h += copyBtn(u);
     var only = opts.backs ? '<span class="stag-backs">backs ' + esc(opts.backs) + "</span>" : "";
-    if (state === "db") h += '<span class="stag-where">in ' + dbNoun() + only + "</span>";
+    if (T.sourcePublisher) h += '<span class="stag-pub">' + esc(publisherLabel(u)) + "</span>";
+    if (state === "new" && allNew(p)) h += only ? '<span class="stag-where">' + only + "</span>" : "";
+    else if (state === "db") h += '<span class="stag-where">in ' + dbNoun() + only + "</span>";
     else if (state === "elsewhere") h += '<span class="stag-where">in ' + dbNoun() + ": " + esc(other.join(", ")) + only + "</span>";
     else h += '<span class="stag-where new">new' + only + "</span>";
     return '<span class="stagw">' + h + (opts.mark ? '<span class="stag-mark">' + opts.mark + "</span>" : "") + "</span>";
@@ -796,24 +812,25 @@
     });
     if (!fresh.length && !held.length) return "";
     // a dataset without db_refs knows only the cells its lines edit, so it cannot say "new to the database"
-    var newLabel = t.partial ? "not in the edited cells yet" : "new to the " + dbLong(), dbLabel = "already in the " + dbLong(), g = "sources";
+    var every = allNew(p) && !held.length;      // nothing to tell apart: the count alone
+    var newLabel = every ? "sources" : t.partial ? "not in the edited cells yet" : "new to the " + dbLong(), dbLabel = "already in the " + dbLong(), g = "sources";
     function part(label, rows) { return rows.length ? '<div class="srcpart">' + esc(label) + ' <span class="n">(' + rows.length + ')</span></div><table class="srctab">' + rows.join("") + "</table>" : ""; }
-    var n = [[fresh, t.partial ? newLabel : "new"], [held, dbLabel]].filter(function (x) { return x[0].length; }).map(function (x) { return x[0].length + " " + x[1]; }).join(", ");
+    var n = every ? String(fresh.length) : [[fresh, t.partial ? newLabel : "new"], [held, dbLabel]].filter(function (x) { return x[0].length; }).map(function (x) { return x[0].length + " " + x[1]; }).join(", ");
     return '<details class="igroup srclegend" data-g="' + g + '"' + (S.igOpen[g] ? " open" : "") + "><summary>sources for this " + esc(W.card) + ' <span class="n">(' + esc(n) + ")</span></summary>" +
       '<div class="srcpanel">' + part(newLabel, fresh) + part(dbLabel, held) + "</div></details>";
   }
   var TAG_TIP = {
-    add: "new links go in beside the ones already there, which stay",
-    replace: "the links already there are swapped out: struck-through ones are removed, highlighted ones go in",
-    clear: "the value already there is removed",
-    drop: "the links already there are removed"
+    add: "Adds the new links. The ones already there stay.",
+    replace: "Swaps the links. Crossed-out ones are removed and highlighted ones are added.",
+    clear: "Removes the value already there.",
+    drop: "Removes the links already there."
   };
   // "fill" and "change" draw nothing: the now column, blank or not, already says which
   function tag(t) { return t && t !== "fill" && t !== "change" ? '<span class="tag tag-' + t + '"' + (TAG_TIP[t] ? tipAttrs(TAG_TIP[t]) : "") + ">" + t + "</span>" : ""; }
   // a small button that copies `text` (a proposed value or link) to the clipboard; onCardClick handles it
   function copyBtn(text) {
     if (blankv(text)) return "";
-    return ' <button type="button" class="copybtn" data-clip="' + esc(text) + '" aria-label="copy"' + tipAttrs("copy to clipboard") + ">⧉</button>";
+    return ' <button type="button" class="copybtn" data-clip="' + esc(text) + '" aria-label="copy"' + tipAttrs("Copy this text.") + ">⧉</button>";
   }
   // where the current text sits inside the proposed one (whitespace may reflow), or null when it doesn't
   function keptSpan(was, now) {
@@ -1144,17 +1161,17 @@
     return (T.noMinor ? "" : (function () {
         var minor = p.lines.filter(function (l) { return sevOf(l) === "minor"; });
         var on = minor.some(isOpen);
-        var why = !minor.length ? "no minor " + wl + " on this " + wc : "no minor " + W.line + " on this " + wc + " is waiting on a call";
+        var why = !minor.length ? "This " + wc + " has no minor " + wl + "." : "Every minor " + W.line + " on this " + wc + " is already decided.";
         return '<button type="button" class="bulk b-accept' + (on ? "" : " off") + '" data-bulk="bulk-minor"' + (on ? "" : ' aria-disabled="true" data-why="' + esc(why) + '"') +
-          tipAttrs(on ? "accept every undecided minor " + W.line + " on this " + wc + " (the values stand, only links are added) that the filters show" : why) + '>accept all minor ' + wl + '</button>';
+          tipAttrs(on ? "Accepts the minor " + wl + " shown here that you have not decided yet. These leave the main values as they are." : why) + '>accept all minor ' + wl + '</button>';
       })()) +
-      '<button type="button" class="bulk b-accept" data-bulk="bulk-high"' + tipAttrs("accept every undecided green (high confidence) " + W.line + " on this " + wc + ", major or minor, that the filters show") + '>accept all high-conf ' + wl + '</button>' +
+      '<button type="button" class="bulk b-accept" data-bulk="bulk-high"' + tipAttrs("Accepts the high confidence (green) " + wl + " shown here that you have not decided yet, major and minor.") + '>accept all high-conf ' + wl + '</button>' +
       (function () {
         var nonHigh = p.lines.filter(function (l) { return tierOf(l) !== "high"; });
         var on = nonHigh.some(isOpen);
-        var why = !nonHigh.length ? "every " + W.line + " is high confidence" : "no medium- or low-confidence " + W.line + " on this " + wc + " is waiting on a call";
+        var why = !nonHigh.length ? "Every " + W.line + " here is high confidence. Use the button beside this one." : "Every medium and low confidence " + W.line + " on this " + wc + " is already decided.";
         return '<button type="button" class="bulk b-hold' + (on ? "" : " off") + '" data-bulk="bulk-all"' + (on ? "" : ' aria-disabled="true" data-why="' + esc(why) + '"') +
-          tipAttrs(on ? "accept every undecided " + W.line + " on this " + wc + ", any confidence level, that the filters show" : why) + '>accept all ' + wl + '</button>';
+          tipAttrs(on ? "Accepts all " + wl + " shown here that you have not decided yet, including medium and low confidence. Read those first." : why) + '>accept all ' + wl + '</button>';
       })();
   }
   function renderCard() {
@@ -1165,20 +1182,21 @@
     var ctx = (T.cardContext ? T.cardContext(p) : [])
       .filter(Boolean).map(function (x) { return "<span>" + x + "</span>"; }).join("");
     // the id leads the line under the name, on every tracker, with the links and the place after it (Baird 2026-12-28)
-    if (!T.showPid || T.showPid(p)) ctx = '<span class="pid"' + tipAttrs(T.pidTip || "click to copy the id") + '>' + esc(T.pidText ? T.pidText(p) : p.pid) + "</span>" + ctx;
+    if (!T.showPid || T.showPid(p)) ctx = '<span class="pid"' + tipAttrs(T.pidTip || "Click to copy this ID.") + '>' + esc(T.pidText ? T.pidText(p) : p.pid) + "</span>" + ctx;
     var sub = T.cardSub ? T.cardSub(p) : "";
     // a flat card (T.flatCard: GOGPT's addition and watch cards) has no tabs: every line, then the items
     var flat = !!(T.flatCard && T.flatCard(p));
+    var cnote = T.cardNote && T.cardNote(p) ? '<div class="cnote">' + T.cardNote(p) + "</div>" : "", noteAfter = T.noteBelow ? cnote : "";
     var bulk = T.bulkButtons ? T.bulkButtons(p) : null;      // null: the tracker leaves the core buttons
     var h = '<div class="cardhead"><div class="headrow"><div class="headmain"><h2>' +
-      '<a href="#" class="only" data-tab="all"' + tipAttrs("review everything on this " + W.card + ": every " + W.line + " (filters ignored) and every item") + '>' + esc(p.name || "(no name)") + "</a>" + copyBtn(p.name) +
-      (sub ? (T.subLink ? '<a href="#" class="only hseg" data-tab="all"' + tipAttrs("review everything on this " + W.card) + '>' + esc(sub) + "</a>"   // T.subLink: the sub name is a link to the everything tab, like the name
+      '<a href="#" class="only" data-tab="all"' + tipAttrs("Click to see everything on this " + W.card + ", including what the filters hide.") + '>' + esc(p.name || "(no name)") + "</a>" + copyBtn(p.name) +
+      (sub ? (T.subLink ? '<a href="#" class="only hseg" data-tab="all"' + tipAttrs("Click to see everything on this " + W.card + ", including what the filters hide.") + '>' + esc(sub) + "</a>"   // T.subLink: the sub name is a link to the everything tab, like the name
              : '<span class="hseg">' + esc(sub) + "</span>") : "") + '</h2><div class="ctx">' + ctx + '</div></div><div class="bulkbtns">' +
       (bulk == null ? bulkButtons(p) : bulk) +
-      '</div></div>' + (T.cardNote && T.cardNote(p) ? '<div class="cnote">' + T.cardNote(p) + "</div>" : "");   // T.cardNote: one line of its own under the context, above the tabs
+      '</div></div>' + (cnote && !T.noteBelow ? cnote : "");   // T.cardNote: one line of its own under the context, above the tabs; T.noteBelow: under the pinned head instead, so it scrolls away
     if (flat) {
       S.shown = [];
-      h += '</div><div class="flatcard">' + sourceLegend(p);   // closes the card head first, so only the head pins
+      h += '</div><div class="flatcard">' + noteAfter + sourceLegend(p);   // closes the card head first, so only the head pins
       if (T.cardIntro) h += T.cardIntro(p, hidesDone()) || "";      // T.cardIntro(p): a block of the tracker's own above the lines and items (LNG: a duplicates card's rows and reason); the flag says "hide done" applies to this card
       var flatLines = p.lines.filter(function (l) { return !hidesDone() || !doneLine(l); });
       flatLines.forEach(function (l) {
@@ -1205,19 +1223,19 @@
     // T.collapseTabs: only the major tab shows until the + opens the rest; a card open on another tab shows them all
     var folded = !!T.collapseTabs && !S.moreTabs && S.tab === "major";
     var fold = !T.collapseTabs ? "" : '<button type="button" class="tabfold" data-tabfold="' + (folded ? "open" : "close") + '" aria-expanded="' + !folded + '"' +
-      tipAttrs(folded ? "show the minor changes, items and everything tabs" : "hide the minor changes, items and everything tabs") + ">" + (folded ? "+" : "&minus;") + "</button>";
+      tipAttrs(folded ? "Show the other tabs: minor changes, items and everything." : "Hide the other tabs.") + ">" + (folded ? "+" : "&minus;") + "</button>";
     h += '<div class="tabs" role="tablist">' + (folded ? ["major"] : SEV).map(function (s) {
       // the tab counts leave out the lines the tracker does not count (T.counted; pipelines: changes the backend already holds)
       var live = bySev[s].filter(counted);
       var openS = live.filter(function (l) { return !cur(l); }).length;
       var inView = live.filter(function (l) { return match(l, p, FS, null, FS.q.trim().toLowerCase()); }).length;
       var hid = live.length - inView;
-      return '<button type="button" role="tab" data-tab="' + s + '" aria-selected="' + (S.tab === s) + '"' + tipAttrs(hid ? SEV_TIP[s] + ". The filters show " + inView + " of " + live.length + " here; the count below ignores them" : SEV_TIP[s]) + ">" +
+      return '<button type="button" role="tab" data-tab="' + s + '" aria-selected="' + (S.tab === s) + '"' + tipAttrs(hid ? SEV_TIP[s] + "\nThe filters are hiding " + hid + " of the " + live.length + "." : SEV_TIP[s]) + ">" +
         SEV_LABEL[s] + " " + todo(openS, live.length) + (hid ? ' <span class="n">&middot; ' + inView + " shown</span>" : "") + "</button>" + (s === "major" && folded ? fold : "");
     }).join("") + (folded ? "</div></div>" :
-      '<button type="button" role="tab" data-tab="items" aria-selected="' + (S.tab === "items") + '"' + (p._ni < nItems && itemsInView(FS) ? tipAttrs("the filters show " + p._ni + " of this " + W.card + "'s " + nItems + " items here; this tab lists all of them, and the count ignores the filters") : "") + ">items " + todo(nOpenItems, nItems) + (p._ni < nItems && itemsInView(FS) ? ' <span class="n">&middot; ' + p._ni + " shown</span>" : "") + "</button>" +
-      '<button type="button" role="tab" data-tab="all" aria-selected="' + (S.tab === "all") + '"' + tipAttrs("every " + W.line + " (filters ignored) and every item on this " + W.card + "; also: click the name") + '>everything</button>' + fold + "</div></div>");
-    h += sourceLegend(p);
+      '<button type="button" role="tab" data-tab="items" aria-selected="' + (S.tab === "items") + '"' + (p._ni < nItems && itemsInView(FS) ? tipAttrs("Questions and things to watch. The filters match " + p._ni + " of the " + nItems + ", but this tab lists them all.") : "") + ">items " + todo(nOpenItems, nItems) + (p._ni < nItems && itemsInView(FS) ? ' <span class="n">&middot; ' + p._ni + " shown</span>" : "") + "</button>" +
+      '<button type="button" role="tab" data-tab="all" aria-selected="' + (S.tab === "all") + '"' + tipAttrs("Every " + W.line + " and item on this " + W.card + ", including what the filters hide.") + '>everything</button>' + fold + "</div></div>");
+    h += noteAfter + sourceLegend(p);
     if (S.tab === "items") {
       S.shown = []; S.line = -1;
       // with a filter that puts items in view, the items tab shows the matching items only
@@ -1254,6 +1272,36 @@
     if (S.line < 0 || S.shown.indexOf(S.line) < 0) S.line = S.shown.length ? S.shown[0] : -1;
     var el = S.line >= 0 && $("line-" + S.line);
     if (el) el.classList.add("cur");
+  }
+  // T.pinButtons: when a change or a question runs past the bottom of the card pane, its decision buttons stay in view at the bottom edge, under
+  // its name (GOGPT, Baird 2026-12-30). They are the card's own buttons, so they always act on the change being read. Only one box can cross the bottom edge at a time
+  var PIN_MIN = 160;      // how much of the box must show before its buttons pin, so they never cover its title
+  function pinButtons() {
+    var card = $("card");
+    if (!T.pinButtons || !card || !card.getBoundingClientRect) return;
+    var r = card.getBoundingClientRect(), bottom = Math.min(r.bottom, window.innerHeight || r.bottom);
+    Array.prototype.forEach.call(card.querySelectorAll(".line, .item"), function (box) {
+      var bar = box.querySelector(":scope > .controls, :scope > .icall.ibtns"), prev = bar && bar.previousElementSibling;
+      if (!prev) return;
+      // where the buttons sit when not pinned, read from the block above them, which does not move
+      var b = box.getBoundingClientRect(), end = prev.getBoundingClientRect().bottom + 8 + bar.offsetHeight;
+      var pin = !box.classList.contains("dim") && !box.classList.contains("done") && end > bottom && bottom - Math.max(b.top, r.top) >= PIN_MIN;
+      if (pin === bar.classList.contains("pin")) return;
+      if (pin) { var t = box.querySelector(".row1 .col, .row1 b"); bar.setAttribute("data-name", t ? t.textContent : ""); }
+      bar.classList.toggle("pin", pin);
+    });
+  }
+  function watchPins() {
+    var card = $("card"), due = false;
+    if (!T.pinButtons || !window.requestAnimationFrame || !window.MutationObserver) return;
+    function later() { if (due) return; due = true; requestAnimationFrame(function () { due = false; pinButtons(); }); }
+    card.addEventListener("scroll", later, {passive: true});
+    window.addEventListener("scroll", later, {passive: true});
+    window.addEventListener("resize", later);
+    card.addEventListener("load", later, true);         // an image that arrives, or a fold that opens, moves what is under it
+    card.addEventListener("toggle", later, true);
+    new MutationObserver(later).observe(card, {childList: true, subtree: true});
+    later();
   }
   // T.tabFoldNotice: a word before the folded tabs open (GOGPT: what is on them is beyond the update research). "OK, I understand" leaves them folded; "Show anyway" runs show
   function foldNotice(show) {
@@ -1844,7 +1892,7 @@
   // Click to filter: an element with data-only="<value>" (and data-facet="<filter>", the search box by default) shows only what matches it
   function only(value, text, facet, tip) {
     return '<a href="#" class="only" data-only="' + esc(value) + '"' + (facet ? ' data-facet="' + esc(facet) + '"' : "") +
-      tipAttrs(tip || "show only " + value) + ">" + esc(text == null ? value : text) + "</a>";
+      tipAttrs(tip || "Click to show only " + value + ".") + ">" + esc(text == null ? value : text) + "</a>";
   }
   function filterOnly(value, facet) {
     if (!(facet in FS)) facet = "q";
@@ -1984,15 +2032,15 @@
     banner();
     $("whoami").textContent = reviewer;
     var synced = STATIC && Store.status && Store.status().state === "synced";
-    $("whoami").dataset.tip = synced ? "your calls are saved under these initials on this page as you make them" :
-      STATIC ? "your calls are saved under these initials in this browser until you download them" :
-      "your calls are saved under these initials in review_log.jsonl in each batch's staging folder";
+    $("whoami").dataset.tip = synced ? "Your decisions are saved on this page under these initials as you make them." :
+      STATIC ? "Your decisions are saved under these initials in this browser only. Download them to send them back." :
+      "Your decisions are saved under these initials in each batch's folder on this computer.";
     if (STATIC) {
       var ex = $("export-btn");
       ex.hidden = false;
       ex.classList.toggle("parked", synced);   // a synced page saves every call itself; only a page keeping calls in this browser needs the download
       ex.dataset.tip = synced ? "a backup copy of every call made here, as a file. Your calls are already saved on this page" :
-        "save every call made in this browser as a review_log.jsonl file to send back. Safe to click more than once: the file always holds the whole log";
+        "Downloads every decision made in this browser as one file to send back. You can do this as often as you like.";
       ex.onclick = function () {
         if (!Store.count()) { toast("no calls yet; nothing to download"); return; }
         Promise.resolve(Store.download()).then(function (r) {
@@ -2034,10 +2082,11 @@
       else if (!synced && Store.storageOk && !Store.storageOk()) { STICKY = "this browser is not keeping the log between visits (private window or storage blocked): download your decisions before closing the tab"; banner(); }
     }
     var dirs = D.dirs || [], scope = D.scope || {};
-    document.querySelector(".top h1").dataset.tip = "built " + et(D.built) + " · " + dirs.length + " staging folder" + (dirs.length === 1 ? "" : "s") + ": " +
-      dirs.map(dirLabel).join(", ") + (scope.quarter ? " · " + scope.quarter : "");
+    document.querySelector(".top h1").dataset.tip = "This page was built " + et(D.built) + " from " + dirs.length + (dirs.length === 1 ? " batch" : " batches") + (scope.quarter ? " (" + scope.quarter + ")" : "") + ".\n" +
+      dirs.map(dirLabel).join(", ");
     initFilters();
     if (T.onBoot) T.onBoot(D);
+    watchPins();
     applyRoute();
     var tDone = performance.now();
     var timing = {loadMs: Math.round(tLoaded - T0), renderMs: Math.round(tDone - tLoaded), totalMs: Math.round(tDone - T0)};
@@ -2230,6 +2279,150 @@
       .catch(function (e) { banner("could not load the dataset: " + e.message); });
   }
 
+  // ---- copy batch for Chrome: the changes of the next few cards in the left list as one message for the side panel ----
+  // One implementation for every tracker that has the button (Baird 2026-12-30). The dialog lists every change first, and copying a live batch is the approval of all of them,
+  // so each undecided one is saved as an accept. A copied change is remembered in this browser, so the next batch starts after it.
+  // The tracker gives:
+  //   tracker, sizeKey      the browser storage keys: sizeKey holds the size, "review-chrome-sent:<tracker>|<reviewer>" what was copied. Never rename either: a reviewer's browser holds them.
+  //   noun                  "plant", "terminal"
+  //   takes(p, i)           can this card go at all;  lines(p): its changes that are in view and accepted or undecided;  whole(p, todo): optional, false when what is left cannot go alone
+  //   isNew(p)              its project is created by the side panel;  order(lines);  others(p, todo): what the message names as left out
+  //   mark(l)               the values and links as a list; a change whose mark differs from the copied one goes out again. Changing it sends every copied change out again.
+  //   text(picked, practice), lineHtml(p, l, fresh), place(p), what(), missing, warnings(lines)
+  // and gets {button, wire, collect}: the button's HTML for its slot, the listeners for onBoot, and the batch itself for tests.
+  var BATCH_SIZES = [5, 10];       // 5 or 10 only for now (Baird 2026-12-30); 0 would be every card in the list. Another size saved in a browser reads as 5 and is left saved.
+  function copyBatch(o) {
+    var RUN = {size: BATCH_SIZES[0], practice: false, now: null, saving: false}, SENT = null;
+    try { var saved = localStorage.getItem(o.sizeKey); if (saved !== null && BATCH_SIZES.indexOf(+saved) >= 0) RUN.size = +saved; } catch (e) { /* storage blocked */ }
+    function sentKey() { var c = window.REVIEW_STATIC || {}; return "review-chrome-sent:" + o.tracker + "|" + (c.reviewer_name || c.reviewer || ""); }
+    function sentMap() {                                             // {batch and record id: [when it was copied, its mark, 1 when that copy saved its accept]}
+      if (!SENT) { try { SENT = JSON.parse(localStorage.getItem(sentKey()) || "{}") || {}; } catch (e) { SENT = {}; } }
+      return SENT;
+    }
+    function saveSent() { try { localStorage.setItem(sentKey(), JSON.stringify(sentMap())); } catch (e) { /* storage blocked: remembered until the page closes */ } }
+    function markOf(l) {
+      var s = JSON.stringify(o.mark(l)), h = 0;
+      for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
+      return h;
+    }
+    function wasSent(l) { var r = sentMap()[l.key]; return !!r && r[1] === markOf(l); }
+    function linesOf(picked) { return [].concat.apply([], picked.map(function (x) { return x.lines; })); }
+    // {picked: [{p, lines, others}], ready: cards that could go, sent: changes left out as copied before, creates: picked cards whose project gets created,
+    // fresh: picked changes not accepted yet, again: picked changes copied before that have no call now}. The cards are the left list's, in its order, under its filters.
+    function collect(size, practice) {
+      var out = {picked: [], ready: 0, sent: 0, creates: 0, fresh: 0, again: 0}, all = cards();
+      S.visible.forEach(function (i) {
+        var p = all[i];
+        if (queueHides(i) || !o.takes(p, i)) return;
+        // a change copied before goes out again when it has no call now (its accept was undone or never reached the shared log): the list shows it as still to decide,
+        // and the message tells the side panel to leave a field that already shows the new value (Baird 2026-12-25, five Pennsylvania plants left out of a batch)
+        var acc = o.lines(p), todo = practice ? acc : acc.filter(function (l) { return !cur(l) || !wasSent(l); });
+        out.sent += acc.length - todo.length;
+        if (!todo.length || (o.whole && !o.whole(p, todo))) return;
+        out.ready++;
+        if (size && out.picked.length >= size) return;
+        out.fresh += todo.filter(function (l) { return !cur(l); }).length;
+        if (!practice) out.again += todo.filter(wasSent).length;
+        if (o.isNew(p)) out.creates++;
+        out.picked.push({p: p, lines: o.order(todo), others: o.others(p, todo)});
+      });
+      return out;
+    }
+    function freshTag(l) { return cur(l) ? "" : ' <span class="runfresh">not accepted yet' + (!RUN.practice && wasSent(l) ? ", copied before" : "") + "</span>"; }
+    function html(run, text) {
+      var n = run.picked.length, lines = linesOf(run.picked), noun = o.noun;
+      function these(k, one, many) { return k === 1 ? one : many; }
+      return "<h3>copy batch for Chrome</h3>" +
+        "<p>Copies " + o.what() + " in the list on the left as one message for the Claude in Chrome side panel.</p><ul>" +
+        "<li>It follows the filters, the open tab and \u201chide done\u201d. It takes changes that are accepted or not decided yet, never one that is held or rejected.</li>" +
+        "<li>Read the list first. Copying it is your approval of every change on it" + (RUN.practice ? "." : ", and each one not accepted yet is saved as accepted.") + "</li>" +
+        "<li>The side panel also fills in " + o.missing + ", from sources it opens itself. You see those fixes in its reply.</li></ul>" +
+        '<div class="runsizes" role="group" aria-label="how many ' + noun + 's"><span>' + noun + "s in this batch</span>" + BATCH_SIZES.map(function (s) {
+          return '<button type="button" data-runsize="' + s + '" aria-pressed="' + (s === RUN.size) + '">' + (s || "all") + "</button>";
+        }).join("") + '</div><label class="runprac"><input type="checkbox" id="run-practice"' + (RUN.practice ? " checked" : "") + "> use the practice database (no accept is saved and nothing is remembered as copied)</label>" +
+        "<p><b>" + (n ? plural(n, noun) + ", " + plural(lines.length, "change") + ", about " + Math.max(1, Math.round(text.length / 1000)) + ",000 characters.</b> " : "Nothing in the list on the left is ready to copy.</b> ") +
+        (run.fresh ? run.fresh + " of them " + these(run.fresh, "is", "are") + " not accepted yet. " : "") +
+        (run.again ? run.again + " of them " + these(run.again, "was", "were") + " copied before but " + these(run.again, "has", "have") + " no saved call, so " + these(run.again, "it goes", "they go") + " out again; the side panel leaves a field that already shows the new value. " : "") +
+        (run.ready > n ? plural(run.ready - n, "more " + noun) + " in the list after this batch. " : "") +
+        (run.sent ? plural(run.sent, "change") + " left out because " + these(run.sent, "it was", "they were") + " copied before. " : "") + "</p>" +
+        (run.creates ? '<p class="runwarn">' + plural(run.creates, noun) + " in this batch " + these(run.creates, "is", "are") + " not in GEM yet. The side panel creates a new project for each one. Check each name below: a project cannot be deleted from here.</p>" : "") +
+        o.warnings(lines).map(function (w) { return '<p class="runwarn">' + w + "</p>"; }).join("") +
+        (n > 10 ? '<p class="runwarn">This is a long batch. The side panel can lose track of a long message, so check the first few ' + noun + "s before you leave it. 5 or 10 at a time is safer.</p>" : "") +
+        '<ol class="runlist">' + run.picked.map(function (x) {
+          return "<li><b>" + esc(x.p.name) + "</b>" + (o.place(x.p) ? ", " + esc(o.place(x.p)) : "") + "<ul>" + x.lines.map(function (l) { return o.lineHtml(x.p, l, freshTag(l)); }).join("") + "</ul></li>";
+        }).join("") + '</ol><p class="err" id="run-err" role="alert"></p><div class="actions">' +
+        (Object.keys(sentMap()).length ? '<button type="button" data-runact="back"' + tipAttrs("Puts the last batch you copied back in the list and undoes the accepts that copy saved. It does not undo anything already typed into the database.") + ">undo most recent copy</button>" : "") +
+        '<button type="button" data-runact="close">close</button>' + (n ? '<button type="button" class="dlg-ok" data-runact="copy">' + (run.fresh && !RUN.practice ? "accept and copy " : "copy ") + plural(n, noun) + "</button>" : "") + "</div>";
+    }
+    function show() {
+      var dlg = $("dialog"), run = collect(RUN.size, RUN.practice), text = o.text(run.picked, RUN.practice);
+      dlg.setAttribute("data-kind", "run");
+      dlg.innerHTML = html(run, text);
+      RUN.now = {run: run, text: text};
+      if (!dlg.open) dlg.showModal();
+    }
+    function failed(text) { RUN.saving = false; var box = $("run-err"); if (box) box.textContent = text; }
+    function lastStamp() { var m = sentMap(); return Object.keys(m).reduce(function (a, k) { return Math.max(a, m[k][0]); }, 0); }
+    // undo most recent copy (Baird 2026-12-23): its cards go out again, and each accept that copy saved goes back to undecided. A change given another call since is left alone.
+    // An accept is the copy's own when it was marked so (third value), or, for a copy made before the mark existed, when it was saved within a minute of the copy.
+    function undoCopy() {
+      var m = sentMap(), last = lastStamp(), keys = Object.keys(m).filter(function (k) { return m[k][0] === last; });
+      var undo = keys.map(function (k) { return LINE_BY_KEY[k]; }).filter(function (l) {
+        if (!l || cur(l) !== "accept") return false;
+        var r = m[l.key], dt = Date.parse(l.decided_at || "") - last;
+        return r[2] === 1 || (r[2] === undefined && dt > -5000 && dt < 60000);
+      });
+      function forget() { keys.forEach(function (k) { delete m[k]; }); saveSent(); }
+      if (!undo.length || !Store.caps.decide) { forget(); show(); A.toast("the last copy is undone: its " + o.noun + "s will go out again"); return; }
+      RUN.saving = true;
+      A.commit(undo.map(function (l) { return {key: l.key, undo: true}; }), "undo of the last copy for Chrome").then(function () {
+        RUN.saving = false; forget(); A.changed(); show();
+        A.toast("the last copy is undone: " + plural(undo.length, "change") + " back to undecided");
+      }).catch(function (err) { failed("The undo was not saved (" + err.message + "). Press the button again."); });
+    }
+    function copy() {
+      var at = Math.max(Date.now(), lastStamp() + 1), now = RUN.now, live = !RUN.practice, lines = linesOf(now.run.picked);      // never the same stamp as an earlier copy, so the undo takes one batch
+      var fresh = live ? lines.filter(function (l) { return !cur(l); }) : [];
+      if (fresh.length && !Store.caps.decide) return A.notYet();
+      // the copy comes first, while the click still allows it; the accepts follow, and the batch counts as copied only once they are saved
+      A.copyText(now.text, plural(now.run.picked.length, o.noun) + " copied for Claude in Chrome" + (live ? "" : " (practice database)") + ": paste into the side panel on the GEM web form");
+      function done() {
+        if (live) { lines.forEach(function (l) { sentMap()[l.key] = [at, markOf(l), fresh.indexOf(l) >= 0 ? 1 : 0]; }); saveSent(); }
+        $("dialog").close();
+      }
+      // "saved" means in the shared log, not only in this browser: the accepts of a batch of 2026-12-23 were remembered as copied and then lost.
+      // After a failed save the accepts already show on the page, so a second press has none to add and only tries the shared log again.
+      if (!fresh.length && !(live && Store.settled && Store.status().state === "error")) return done();
+      RUN.saving = true;
+      (fresh.length ? A.commit(fresh.map(function (l) { return {key: l.key, decision: "accept", via: "chrome-run"}; }), "accept on " + plural(fresh.length, "change") + " copied for Chrome") : Promise.resolve()).then(function () {
+        return Store.settled ? Store.settled() : null;
+      }).then(function () { RUN.saving = false; done(); A.refilter(true); })
+        .catch(function (err) { failed("The accepts were not saved (" + err.message + "), so do not paste this batch yet. Press the copy button again."); });
+    }
+    function onClick(e) {
+      if ($("dialog").getAttribute("data-kind") !== "run" || RUN.saving) return;       // nothing changes under a save that is still on its way
+      var size = e.target.closest("button[data-runsize]"), act = e.target.closest("button[data-runact]"), what = act && act.getAttribute("data-runact");
+      if (size) {
+        RUN.size = +size.getAttribute("data-runsize");
+        try { localStorage.setItem(o.sizeKey, String(RUN.size)); } catch (err) { /* storage blocked */ }
+        show();
+      } else if (what === "close") $("dialog").close();
+      else if (what === "back") undoCopy();
+      else if (what === "copy" && RUN.now && RUN.now.text) copy();
+    }
+    function onChange(e) { if (e.target && e.target.id === "run-practice" && !RUN.saving) { RUN.practice = !!e.target.checked; show(); } }
+    return {
+      collect: collect,
+      button: '<div id="qhead" class="qhead"><button type="button" id="run-btn" class="runbtn" aria-label="copy batch for Chrome"' +
+        tipAttrs("Makes one message for Claude in Chrome from the next " + BATCH_SIZES.join(" or ") + " " + o.noun + "s in this list. You read every change first. Nothing is copied or accepted until you press copy.") + ">copy batch &rarr;</button></div>",
+      wire: function () {
+        $("run-btn").addEventListener("click", show);
+        $("dialog").addEventListener("click", onClick);
+        $("dialog").addEventListener("change", onChange);
+      }
+    };
+  }
+
   // ---- ReviewApp.define: a tracker registers its hooks and vocabularies ----
   // define(obj) or define(function (A) { return obj; }); A is the helper API below. Settings missing from the object come from the built page's tracker block.
   function pick(k, tbk) { return T[k] != null ? T[k] : (tbk && TB[tbk] != null ? TB[tbk] : null); }
@@ -2277,10 +2470,10 @@
     $: $, esc: esc, linkText: linkText, sourceLabel: sourceLabel, leadOf: leadOf, chip: chip, tipAttrs: tipAttrs, urlLink: urlLink, asList: asList, vmark: vmark, shortLink: shortLink, shortUrl: shortUrl,
     tag: tag, copyBtn: copyBtn, newvHtml: newvHtml, rowName: rowName, addedRefs: addedRefs, cellRef: cellRef, valueRow: valueRow, valueRows: valueRows, refRow: refRow, pairTable: pairTable, sourcesTable: sourcesTable, srcTag: srcTag, sourceTags: sourceTags, sourceLegend: sourceLegend, fieldSources: fieldSources, tierChip: tierChip, sevChip: sevChip,
     bulkButtons: bulkButtons, cur: cur, tierOf: tierOf, sevOf: sevOf, dstate: dstate, blankv: blankv, sameVal: sameVal, dirLabel: dirLabel, timeOf: timeOf, et: et,
-    toast: toast, banner: banner, openUrl: openUrl, copyText: copyText, refilter: refilter, changed: changed, renderQueue: renderQueue, renderCard: renderCard,
+    copyBatch: copyBatch, publisherLabel: publisherLabel, toast: toast, banner: banner, openUrl: openUrl, copyText: copyText, refilter: refilter, changed: changed, renderQueue: renderQueue, renderCard: renderCard,
     renderActive: renderActive, syncControls: syncControls, setLine: setLine, selectPipe: selectPipe, writeRoute: writeRoute, applyRoute: applyRoute,
     applySaved: applySaved, notYet: notYet, facetSelect: facetSelect, fitSelect: fitSelect, facetCounts: facetCounts, match: match, uniq: uniq, defaults: defaults,
-    isItemKind: isItemKind, itemsInView: itemsInView, kindLabel: kindLabel, callText: callText, itemHead: itemHead, plural: plural,
+    isItemKind: isItemKind, itemsInView: itemsInView, kindLabel: kindLabel, callText: callText, itemHead: itemHead, plural: plural, stillToDo: stillToDo,
     settled: settled, grayed: grayed, counted: counted, isOpen: isOpen, queueHides: queueHides, cardDone: cardDone, hideDoneOn: hideDoneOn, openItems: openItems, defaultTab: defaultTab, decisionText: decisionText, pipeMatches: pipeMatches,
     save: save, undoCurrent: undoCurrent, undoLast: undoLast, commit: commit, only: only, filterOnly: filterOnly, showBulkFiltered: showBulkFiltered, lineName: lineName, noteOf: noteOf, noteBox: noteBox, dropNoteSave: dropNoteSave, setStat: setStat,
     nextUndecided: nextUndecided, decideCurrent: decideCurrent, lineActions: lineActions, routeHash: routeHash, reload: function (data) { reload(data); },

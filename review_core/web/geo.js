@@ -152,7 +152,7 @@
     } catch (e) { /* the plain link stays */ }
     var known = OPEN_URLS[id], href = known && known.geo === geo ? known.url : plainOpenUrl(fc);
     return '<a class="rmap-open" data-rmap-open="' + esc(id) + '" href="' + esc(href) + '" target="_blank" rel="noopener noreferrer" ' +
-      'title="Open this route on geojson.io, with street, light, dark and satellite maps">open on a map ↗</a>';
+      'title="See this route on a street or satellite map. Opens geojson.io in a new tab.">open on a map ↗</a>';
   }
   var OPEN_URLS = {};
 
@@ -314,7 +314,7 @@
       var img = x.img, src = imageSrc(img), cap = esc(img.caption || img.role || "");
       var link = safeUrl(img.source_url) ? ' <a href="' + esc(safeUrl(img.source_url)) + '" target="_blank" rel="noopener">source</a>' : "";
       var dims = (img.width ? ' width="' + esc(Math.round(img.width)) + '"' : "") + (img.height ? ' height="' + esc(Math.round(img.height)) + '"' : "");
-      var pic = src ? '<img loading="lazy" src="' + esc(src) + '" alt="' + cap + '"' + dims + ' data-rzoom="1" title="click for full size">'
+      var pic = src ? '<img loading="lazy" src="' + esc(src) + '" alt="' + cap + '"' + dims + ' data-rzoom="1" title="Click to enlarge.">'
         : '<div class="rimg-none">image not uploaded</div>';
       return '<figure class="rimg">' + pic + "<figcaption>" + cap + link + "</figcaption></figure>";
     }).join("") + "</div>";

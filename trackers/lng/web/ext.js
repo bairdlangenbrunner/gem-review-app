@@ -90,9 +90,9 @@
     var QTABS = [["suggestions", "suggestions"], ["new", "new"], ["duplicates", "duplicates"]];
     var QTAB = "suggestions";
     try { var savedTab = localStorage.getItem("lng-qtab"); if (savedTab === "new" || savedTab === "duplicates") QTAB = savedTab; } catch (e) { /* ignore */ }
-    var QTAB_TIP = {suggestions: "changes the research proposes to vessels already in the backend sheet, and the items with no vessel",
-                    "new": "vessels the backend sheet does not have yet: each card is one new row, added by hand once accepted",
-                    duplicates: "rows that may be the same vessel entered twice: each card shows the rows once, then one accept / hold / reject decision per row to delete"};
+    var QTAB_TIP = {suggestions: "Vessels already in the sheet, with changes to decide. Items not tied to a vessel are here too.",
+                    "new": "Vessels the sheet does not have yet. Each card is one new row, added by hand once you accept it.",
+                    duplicates: "Rows that may be the same vessel entered twice. Decide which row to delete."};
     function qtabOf(p) { return p.dup ? "duplicates" : p.new ? "new" : "suggestions"; }
     // a pair the duplicate check rates as sister ships (LOW) is never listed: there is nothing to decide on it (Baird 2026-12-21)
     function inQueue(p) { return qtabOf(p) === QTAB; }
@@ -113,7 +113,7 @@
       });
       box.innerHTML = QTABS.map(function (t) {
         var k = c[t[0]];
-        return '<button type="button" role="tab" data-qtab="' + t[0] + '" aria-selected="' + (QTAB === t[0]) + '"' + A.tipAttrs(QTAB_TIP[t[0]] + ". " + k.open + " of the " + k.n + " listed still open") + ">" +
+        return '<button type="button" role="tab" data-qtab="' + t[0] + '" aria-selected="' + (QTAB === t[0]) + '"' + A.tipAttrs(QTAB_TIP[t[0]] + A.stillToDo(k)) + ">" +
           t[1] + ' <span class="n">' + k.n + "</span></button>";
       }).join("");
     }
@@ -156,8 +156,8 @@
     // ---- chips ----
     // the only flag chips on a card: whether the sheet already holds the line (the confidence chip and "derived" come with it)
     var FLAG_TEXT = {
-      in_backend: ["in the sheet", "the sheet already holds this value and its links"],
-      value_in_backend: ["value in the sheet", "the sheet holds this value, but not every proposed link"]
+      in_backend: ["in the sheet", "The sheet already has this value and its links."],
+      value_in_backend: ["value in the sheet", "The sheet already has this value, but not all of these links."]
     };
     // only worth saying once a person has decided the two sides differently
     function pairSplit(l) {
@@ -166,11 +166,11 @@
     }
     function lineChips(l, base) {
       var out = base.slice();
-      if (l.derivable) out.push(chip("derived", "", "computed from other cells, no page checked"));
+      if (l.derivable) out.push(chip("derived", "", "Worked out from other values in the sheet, so there is no page to check."));
       (l.flags || []).forEach(function (f) {
         if (FLAG_TEXT[f]) out.push(chip(FLAG_TEXT[f][0], "", FLAG_TEXT[f][1]));
       });
-      if (pairSplit(l)) out.push(chip("pair split", "warn", "its linked line has a different call"));
+      if (pairSplit(l)) out.push(chip("pair split", "warn", "This change goes with another one, and you decided them differently. Check that you meant to."));
       return out;
     }
 
@@ -182,15 +182,15 @@
       var v = r.verdict;
       if (v && typeof v === "object") v = v.status || v.reason || "";
       v = String(v || "").trim();
-      if (!v) return chip("unchecked", "", "no check recorded for this link: whether it loads or states the value is unknown");
-      var log = /\(URL log\)$/i.test(v), raw = "\n\nrecorded: " + v;
+      if (!v) return chip("unchecked", "", "Nobody has checked this link. Open it and look for the value.");
+      var log = /\(URL log\)$/i.test(v), raw = "\nResult on file: " + v;
       if (/^(FAIL|DROP|REMOVED|dead|banned|blocked)/i.test(v)) {
         var what = /dead|unreachable|blocked|banned|404|403|timeout/i.test(v) ? "load" : "value";
-        return chip("✗ " + what, "bad", (what === "load" ? "the page did not load or its source is banned" : "the page loaded but does not state the proposed value for this vessel") + raw);
+        return chip("✗ " + what, "bad", (what === "load" ? "The page did not load, or it is a source GEM does not use." : "The page loaded, but the value for this vessel was not found on it.") + raw);
       }
-      if (log) return chip("page read", "", "the research step logged this page as read, but no check tied it to this vessel's value: open it before accepting" + raw);
+      if (log) return chip("page read", "", "The researcher read this page, but nobody checked that it states this value. Open it before you accept." + raw);
       if (/^(PASS|OK|verified|✓)/i.test(v)) return "";   // passed: no mark
-      return chip("unchecked", "", "the check did not say pass or fail" + raw);
+      return chip("unchecked", "", "The check gave no clear answer. Open the link and look for the value." + raw);
     }
     function row(field, was, now, tag) {
       return '<tr class="' + (tag ? "" : "same") + '"><td class="f">' + esc(field) + "</td><td>" + was + "</td><td>" + now + '</td><td class="t">' + A.tag(tag) + "</td></tr>";
@@ -279,7 +279,7 @@
                 action: 1, compare: 1, group: 1, group_label: 1, match_key: 1, match_keys: 1, keep_rows: 1, confidence: 1,
                 pairs: 1, loses: 1, drop_ids: 1, keep_ids: 1, summary: 1, why: 1, head: 1, group_why: 1, drop_row: 1, name: 1, low: 1, reports: 1, severity: 1, tier: 1, reason: 1, builder: 1, owner: 1};
     // ---- a duplicates card: the group's reason, sources and rows once at the top (dupIntro), then one short decision per staged row ----
-    var CONF_CHIP = {Y: ["judgment call", "warn", "the sources point this way but do not settle it; read the reason before accepting"]};
+    var CONF_CHIP = {Y: ["judgment call", "warn", "The sources point this way but do not settle it. Read the reason before you accept."]};
     var COMPARE_COLS = [["row", "row"], ["name", "Name"], ["imo", "IMO"], ["hull", "hull"], ["shipowner", "owner"], ["shipbuilder", "yard"], ["contract", "contract"], ["delivery", "delivery"], ["status", "status"]];
     function staged(p) { return (p.items || []).filter(function (it) { return it.kind === "dedupe"; }); }
     // every row the card's decisions name, once, in sheet order; a row any decision deletes is marked delete
@@ -309,7 +309,7 @@
           var del = r.role === "drop";
           return '<tr class="' + esc(r.role || "") + '">' + cols.map(function (c) {
             var v = r[c[0]];
-            if (c[0] === "row") return "<td>" + (v == null || v === "" ? '<span class="muted">gone</span>' : esc(v)) + " " + chip(del ? "delete" : "keep", del ? "warn" : "ok", del ? "proposed: delete this row" : "this row stays") + "</td>";
+            if (c[0] === "row") return "<td>" + (v == null || v === "" ? '<span class="muted">gone</span>' : esc(v)) + " " + chip(del ? "delete" : "keep", del ? "warn" : "ok", del ? "The suggestion is to delete this row." : "This row stays.") + "</td>";
             return "<td>" + (blankv(v) ? "" : esc(v)) + "</td>";
           }).join("") + "</tr>";
         }).join("") + "</table>" + (same.length ? '<div class="dupsame">every row: ' + esc(same.join(" · ")) + "</div>" : "");
@@ -325,7 +325,7 @@
       var lead = nDel ? nDel + " of these " + rows.length + " rows " + (nDel === 1 ? "is a ship" : "are ships") + " entered twice" : "These " + rows.length + " rows are different ships";
       var why = (g.group_why ? '<div class="dtxt">' + A.linkText(g.group_why) + "</div>" : "") +
         (nSrc ? '<div class="dtxt">' + g.urls.map(function (u) { return A.urlLink(u); }).join("<br>") + "</div>" : "");
-      return '<div class="item dupintro' + (done ? " done" : "") + '"><div class="row1">' + chip("the rows", "", "the rows this card is about; the decisions are below") + " <b>" + esc(lead) + "</b></div>" + rowsTable(rows) +
+      return '<div class="item dupintro' + (done ? " done" : "") + '"><div class="row1">' + chip("the rows", "", "The rows to compare. The decisions are below.") + " <b>" + esc(lead) + "</b></div>" + rowsTable(rows) +
         (why ? '<details class="dupnotes" data-more><summary>why' + (nSrc ? " and " + nSrc + " source" + (nSrc === 1 ? "" : "s") : "") + "</summary>" + why + "</details>" : "") + "</div>";
     }
     function rowsText(rs) {       // 914, 915, 916, 919 -> "rows 914 to 916 and 919"
@@ -374,7 +374,7 @@
       if (it.detail) h += '<div class="body">' + A.linkText(it.detail) + "</div>";
       if (it.logged_call && it.logged_call !== it.conflict_decision)
         h += '<div class="body">' + chip("the logged call is " + it.logged_call + ", the conflicts file says " + (it.conflict_decision || "nothing") + ": click the call again", "warn",
-          "rebuilding the batch reset the conflicts file; clicking the call writes it there again") + "</div>";
+          "Your decision is saved, but the batch file lost it when it was rebuilt. Click the same decision again to restore it.") + "</div>";
       if (it.backend_resolved) h += '<div class="body"><span class="k">backend</span>' + esc(it.backend_resolved) + "</div>";
       if ((it.urls || []).length) h += '<div class="body">' + it.urls.map(function (u) { return A.urlLink(u); }).join("<br>") + "</div>";
       return {html: h, used: USED};
@@ -462,7 +462,7 @@
       return order.map(function (b) {
         return "<h4>batch " + esc(by[b][0].label || b) + " · " + by[b].length + '</h4><table class="sum"><thead><tr><th>row</th><th>vessel</th><th>column</th><th>now</th><th>will be</th></tr></thead><tbody>' +
           by[b].map(function (w) {
-            return "<tr><td>" + esc(w.live_row) + "</td><td>" + esc(w.name) + "</td><td>" + esc(w.column) + (w.suggest ? " " + chip("suggested", "", "a person's suggestion, not the batch's proposal") : "") +
+            return "<tr><td>" + esc(w.live_row) + "</td><td>" + esc(w.name) + "</td><td>" + esc(w.column) + (w.suggest ? " " + chip("suggested", "", "A person suggested this value, not the research.") : "") +
               "</td><td>" + (esc(String(w.old == null ? "" : w.old).slice(0, 80)) || "<i>blank</i>") + "</td><td>" + esc(String(w.new == null ? "" : w.new).slice(0, 140)) + "</td></tr>";
           }).join("") + "</tbody></table>";
       }).join("");
@@ -533,7 +533,7 @@
       // a change the backend already holds (value and refs: the in_backend flag) is not waiting on a call, whether or not anyone clicked it: the undecided view, progress and tab counts leave it out, as the old LNG page did. Any other decision view still lists it.
       counted: function (l) { return (l.flags || []).indexOf("in_backend") < 0; },
       bulkSkip: {uncounted: " already in the backend"},
-      pidTip: "click to copy the sheet row",
+      pidTip: "Click to copy the sheet row number.",
       references: false,
       bulkFiltered: false,
       // "hide done" sits in the filter bar, as on the GOGPT page; no "hide with items" switch (Baird 2026-12-17)
@@ -553,17 +553,17 @@
       },
       other_calls: TB.other_calls || ["resolved", "needs_research"],
       kind_label: KIND_LABEL,
-      kind_tip: {conflict: "the research disagrees with a value already in the sheet; decided by hand, and the call is kept in the batch's conflicts file",
-                 flag: "something the discovery pass raised", manual: "an entry the researcher marked for a person to check",
-                 proposed_bucket: "a row the discovery pass proposes to add or drop", duplicate: "the same vessel may be entered twice; the duplicate is removed by hand"},
-      call_help: {accept: "the research value stands; it is applied by hand", hold: "leave it open", reject: "the sheet's value stands",
-                  resolved: "dealt with", needs_research: "goes back for more research"},
+      kind_tip: {conflict: "The research disagrees with a value already in the sheet. Decide which one is right.",
+                 flag: "Something the search for new vessels turned up.", manual: "The researcher wants a person to check this.",
+                 proposed_bucket: "A row the search for new vessels suggests adding or dropping.", duplicate: "The same vessel may be in the sheet twice. The extra row is removed by hand."},
+      call_help: {accept: "Use the research value. A person enters it in the sheet.", hold: "Leave it open for later.", reject: "Keep the value in the sheet.",
+                  resolved: "Dealt with, nothing left to do.", needs_research: "Send it back for more research."},
       help: help,
       info: info,
       slots: {
         "queue-pane": '<div id="qtabs" class="tabs qtabs" role="tablist" aria-label="queue"></div>',
         "header-buttons": '<button id="sync" class="ghost" hidden>&#8635; sync backend</button>' +
-          '<button id="push" class="ghost" hidden data-tip="write the accepted lines to the live backend sheet, after you confirm the list">&#8682; push changes</button>'
+          '<button id="push" class="ghost" hidden data-tip="Writes the accepted changes to the live sheet. You see the list and confirm first.">&#8682; push changes</button>'
       },
 
       onInit: function () {
@@ -583,7 +583,7 @@
       onBoot: function () {
         var St = A.Store;
         $("sync").hidden = !St.caps.refresh;
-        $("sync").dataset.tip = "pull the live sheet, rebuild, and settle what the backend already holds";
+        $("sync").dataset.tip = "Reads the live sheet again and marks the changes it already has.";
         $("push").hidden = !St.caps.push;
         $("qtabs").addEventListener("click", onQtabClick);
       },
@@ -652,7 +652,7 @@
       pidText: function (p) { return String(p.live_row); },
       cardSub: function (p) { return p.pid === "items" || p.dup ? "" : p.live_row == null ? (p.new ? "new vessel" : "row gone") : ""; },
       cardContext: function (p) {
-        var o = function (v, t) { return v ? A.only(String(v), t || String(v), null, "show only " + v) : ""; };
+        var o = function (v, t) { return v ? A.only(String(v), t || String(v), null, "Show only " + v + ".") : ""; };
         return [p.imo ? "IMO " + o(p.imo) : "", o(p.shipbuilder), o(p.shipowner), p.hull ? "hull " + esc(p.hull) : "",
                 p.status ? esc(p.status) : "", p.delivery_year ? "delivery " + esc(p.delivery_year) : ""];
       },
@@ -700,8 +700,8 @@
       itemButtons: function (it) {
         if (it.kind !== "dedupe") return null;
         return it.action === "delete"
-          ? [["accept", "accept", "a duplicate: delete this row"], ["hold", "hold", "undecided: the row stays for now"], ["reject", "reject", "not a duplicate: the row stays"]]
-          : [["accept", "accept", "different ships: every row stays"], ["hold", "hold", "undecided"], ["reject", "reject", "one of these is a duplicate: say which in the note"]];
+          ? [["accept", "accept", "This row is a duplicate and should be deleted."], ["hold", "hold", "Not sure yet. The row stays for now."], ["reject", "reject", "Not a duplicate. The row stays."]]
+          : [["accept", "accept", "These are different ships. Every row stays."], ["hold", "hold", "Not sure yet. Every row stays for now."], ["reject", "reject", "One of these is a duplicate. Say which one in the note."]];
       },
       itemGroup: {of: function (it) { return it.kind; }, open: function (g) { return g === "dedupe"; }, order: function () { return ["dedupe", "conflict", "flag", "manual", "proposed_bucket", "duplicate"]; },
                   label: function (g) { return g === "dedupe" ? "decisions" : g === "duplicate" ? "other pairs the duplicate check flagged" : (KIND_LABEL[g] || g); }},
@@ -712,7 +712,7 @@
       itemChips: function (it) {
         var out = it.backend_resolved ? chip("settled in the backend", "ok", it.backend_resolved) : "";
         if (it.kind === "dedupe" && CONF_CHIP[it.confidence]) out += " " + chip(CONF_CHIP[it.confidence][0], CONF_CHIP[it.confidence][1], CONF_CHIP[it.confidence][2]);
-        if (it.kind === "dedupe" && it.action === "delete" && (it.loses || []).length) out += " " + chip("loses " + it.loses.length + " value" + (it.loses.length === 1 ? "" : "s"), "warn", "this row holds values its kept row does not; open the dropdown below to see them");
+        if (it.kind === "dedupe" && it.action === "delete" && (it.loses || []).length) out += " " + chip("loses " + it.loses.length + " value" + (it.loses.length === 1 ? "" : "s"), "warn", "Deleting this row loses values the other row does not have. Open the list below to see them.");
         return out;
       },
       itemBody: itemBody,

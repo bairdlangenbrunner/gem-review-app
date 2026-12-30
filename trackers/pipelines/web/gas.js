@@ -176,13 +176,12 @@
     if (sync) {                                   // the dataset is rebuilt by publish.py; the button only re-reads the sheet
       sync.hidden = false; sync.disabled = false;
       sync.innerHTML = "&#8635; check backend";
-      sync.dataset.tip = "read the live backend sheet (read-only) and flag lines whose cells changed since this was published";
+      sync.dataset.tip = "Reads the live sheet and flags changes whose cells were edited since this page was published. It does not write to the sheet.";
       sync.onclick = function () { liveCheck(true); };
     }
     if (G.liveVer !== sc.ver) { G.liveVer = sc.ver; liveCheck(false); }
     var label = document.getElementById("scope");
-    label.dataset.tip = "published " + ra.et(sc.published) + " · built " + ra.et(D.built) + " · " + D.dirs.length + " staging dir" +
-      (D.dirs.length === 1 ? "" : "s") + ": " + D.dirs.map(function (d) { return String(d).split("/").pop(); }).join(", ");
+    label.dataset.tip = "Published " + ra.et(sc.published) + ", built " + ra.et(D.built) + ", from " + D.dirs.length + (D.dirs.length === 1 ? " batch" : " batches") + ".\n" + D.dirs.map(function (d) { return String(d).split("/").pop(); }).join(", ");
     var sel = document.getElementById("scope-pick");
     if (!sel && G.scopes.length > 1) {
       sel = document.createElement("select");

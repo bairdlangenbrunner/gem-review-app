@@ -104,10 +104,6 @@ table.pair.units tr.due td { font-weight: 600; background: color-mix(in srgb, va
 .qtabs button { font-size: 14px; }
 .qtabs button .n { color: var(--muted); font-weight: 400; }
 /* the row above the list: the copy batch button, as wide as the column (Baird 2026-12-28) */
-.qhead { display: flex; flex: 0 0 auto; padding: 6px 10px; }
-.qhead[hidden] { display: none; }
-.qhead .runbtn { flex: 1 1 auto; font-size: 13px; font-weight: 600; text-align: center; white-space: nowrap; color: var(--ink); background: color-mix(in srgb, var(--ink) 6%, var(--panel)); border-color: var(--rule); }
-.qhead .runbtn:hover { background: color-mix(in srgb, var(--ink) 14%, var(--panel)); }
 /* the new tab's sub-tabs: new plants and units | leads and questions */
 .qsubs { padding-top: 4px; }
 .qsubs[hidden] { display: none; }
@@ -126,21 +122,6 @@ table.pair.units tr.due td { font-weight: 600; background: color-mix(in srgb, va
 /* the link in a card head to the status questions on the items tab: a filled button so the researcher sees it (2026-12-11) */
 .card .cnote a.qbtn { display: inline-block; padding: 3px 10px; border-radius: 6px; background: var(--t-cont); color: var(--t-cont-ink); text-decoration: none; border: 1px solid var(--t-cont-ink); }
 .card .cnote a.qbtn:hover { filter: brightness(0.95); }
-/* copy run for Chrome: the size buttons and the list of changes to read before copying */
-dialog[data-kind="run"] { max-width: 760px; max-height: 88vh; overflow: auto; line-height: 1.45; }
-.runsizes { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; }
-.runsizes button { min-height: 0; padding: 3px 12px; }
-.runsizes button[aria-pressed="true"] { border-color: var(--ink); color: var(--ink); font-weight: 600; }
-.runprac { display: block; margin: 8px 0; }
-.runwarn { color: var(--warn); }
-.runfresh { color: var(--warn); font-weight: normal; font-size: 0.9em; }
-#run-err:empty { display: none; }
-.runlist { padding-left: 24px; }
-.runlist > li { margin: 10px 0; }
-.runlist ul { padding-left: 16px; }
-.runlist li li { margin: 6px 0; }
-.runval, .runlist details div { white-space: pre-line; overflow-wrap: anywhere; }
-dialog[data-kind="run"] .actions { position: sticky; bottom: -20px; background: var(--panel); padding: 10px 0; }
 
 /* a Latest Activity edit that bites: the sentence saying how it moves the unit's status, under the value table (Dan O'Beirne 2026-12-21) */
 .line .bite { margin: 2px 0 6px; padding: 4px 10px; border-left: 3px solid var(--t-cont-ink); background: var(--t-cont); color: var(--t-cont-ink); font-size: 14px; border-radius: 0 6px 6px 0; }
@@ -158,3 +139,35 @@ dialog[data-kind="run"] .actions { position: sticky; bottom: -20px; background: 
 .line .bffnew { font-size: 13px; margin: 4px 0; }
 /* thermal units in notes (T.thermalUnits): heat input, never electrical capacity */
 .mwth { color: #d00000; font-weight: 700; cursor: help; }
+/* ---- fewer marks, buttons in reach (Baird 2026-12-30) ---- */
+.scope .nplants.nminor { margin-left: -2px; }
+/* the gray around the cards is lighter, with a thin shadow: the cards stand out by their edge, not by a dark surround */
+.card { --pane: color-mix(in srgb, #000 9%, var(--panel)); }
+:root[data-theme="dark"] .card, :root[data-theme$="-dark"] .card { --pane: color-mix(in srgb, #000 42%, var(--panel)); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]):not([data-theme$="-light"]):not([data-theme$="-dark"]) .card { --pane: color-mix(in srgb, #000 42%, var(--panel)); }
+}
+.card .line, .card .item, .srcpanel { box-shadow: 0 1px 3px rgba(0,0,0,.14); }
+/* who published a link, after its tag */
+.srcs { grid-template-columns: max-content max-content max-content max-content minmax(0, 1fr); }
+.srcs .stag-pub { grid-column: 2; grid-row: 1; }
+.srcs .stagw > .copybtn { grid-column: 3; grid-row: 1; }
+.srcs .stag-mark { grid-column: 4; }
+.srcs .stag-where { grid-column: 5; }
+.stag-pub { color: var(--muted); font-size: 12px; }
+@container (max-width: 420px) {
+  .srcs { grid-template-columns: minmax(0, 1fr); }
+  .srcs .stagw > .copybtn { order: 1; } .srcs .stag-mark, .srcs .stag-where { order: 2; }   /* the hidden icon leaves no gap before the publisher */
+}
+/* copy icons show when their row is pointed at or reached with the keyboard; a touch screen has no pointer, so there they always show */
+@media (hover: hover) {
+  .card button.copybtn { opacity: 0; }
+  .card tr:hover button.copybtn, .card h2:hover button.copybtn, .card .stagw:hover button.copybtn, .card li:hover > button.copybtn, .card .cnote:hover button.copybtn, .card .bffnew:hover button.copybtn, .card .body:hover button.copybtn { opacity: .7; }
+  .card button.copybtn:hover, .card button.copybtn:focus-visible { opacity: 1; }
+}
+/* the plant's note sits under the pinned head and scrolls away with the changes */
+.card > .cnote, .flatcard > .cnote { margin: 12px 0 0; }
+/* the decision buttons of a change that runs past the bottom of the pane (pinButtons in app.js): pinned there, under the change's name */
+.line > .controls.pin, .item > .icall.pin { position: sticky; bottom: -80px; z-index: 4; background: var(--panel); padding-bottom: 12px; margin-bottom: -12px; }   /* -80px: the pane's own bottom padding, which sticky would otherwise stop above */
+.controls.pin::before, .icall.pin::before { content: attr(data-name); position: absolute; left: 0; right: 0; bottom: 100%; padding: 8px 0 6px; background: var(--panel); border-top: 1px solid var(--rule);
+  font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

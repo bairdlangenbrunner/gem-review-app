@@ -112,6 +112,78 @@ test("a new terminal gets the create steps and its years as timeline entries", f
   });
 });
 
+// a page of n terminals with one accepted change each, for copy batch
+function batchPage(n, over) {
+  var none = function () { return Promise.resolve([]); };
+  var cards = [];
+  for (var i = 1; i <= n; i++) {
+    var pid = "T" + (100 + i);
+    cards.push({pid: pid, terminal_id: pid, name: "Port " + i, country: "Atlantis", area: "", dir: "a", units: [{unit_id: "G1", UnitName: "Phase 1"}], items: [], lines: [line("cap" + i, Object.assign({pid: pid}, over || {}))]});
+  }
+  var data = {built: "2026-01-01T09:00:00-05:00", dirs: ["a"], scope: {}, countries: ["Atlantis"], columns: ["Capacity"], terminals: cards};
+  return stub.page({globals: {StaticStore: {caps: {decide: true, item: true}, whoami: function () { return Promise.resolve("RR"); }, load: function () { return Promise.resolve(data); }, decide: none, item: none, flag: none}},
+    before: [[GEO_JS, "geo.js"]], after: [[EXT, "ext.js"]]});
+}
+function press(P, attr, value) {
+  var ev = {currentTarget: P.$("dialog"), target: {closest: function (s) { return s === "button[" + attr + "]" ? {getAttribute: function () { return value; }} : null; }}};
+  P.$("dialog")._listeners.click.forEach(function (fn) { fn(ev); });
+}
+function openBatch(P) { P.$("run-btn")._listeners.click.forEach(function (fn) { fn({}); }); return P.$("dialog").innerHTML; }
+
+test("a batch takes 5 or 10 terminals, the next one starts after the terminals already copied, and undo brings them back", function () {
+  var P = batchPage(12);
+  return P.booted.then(function () {
+    var A = P.app.api, copied = [];
+    A.copyText = function (t) { copied.push(t); };
+    A.FS.decision = ""; A.S.hideDone = false; A.refilter(true);
+    var h = openBatch(P);
+    assert.deepEqual(h.match(/data-runsize="\d+" aria-pressed="\w+"/g), ['data-runsize="5" aria-pressed="true"', 'data-runsize="10" aria-pressed="false"']);
+    assert.match(h, /<b>5 terminals, 5 changes, about/);
+    press(P, "data-runsize", "10");
+    assert.match(P.$("dialog").innerHTML, />copy 10 terminals</);
+    press(P, "data-runsize", "5");
+    press(P, "data-runact", "copy");
+    assert.match(copied[0], /TERMINALS IN THIS BATCH: 5\n/);
+    assert.match(copied[0], /TERMINAL 5 OF 5 =/);
+    assert.match(openBatch(P), /5 changes left out because they were copied before/);
+    press(P, "data-runact", "copy");
+    assert.notEqual(copied[1], copied[0]);
+    openBatch(P); press(P, "data-runact", "back"); press(P, "data-runact", "copy");
+    assert.equal(copied[2], copied[1], "undo takes back one copy, not all of them");
+  });
+});
+
+test("a batch remembers its size and its copies under the keys reviewers' browsers already hold", function () {
+  var P = batchPage(2);
+  return P.booted.then(function () {
+    var A = P.app.api;
+    A.copyText = function () {};
+    A.FS.decision = ""; A.S.hideDone = false; A.refilter(true);
+    openBatch(P); press(P, "data-runsize", "10"); press(P, "data-runact", "copy");
+    var ls = P.ctx.localStorage;
+    assert.equal(ls.getItem("review-chrome-run-size:lng_terminals"), "10");
+    var sent = JSON.parse(ls.getItem("review-chrome-sent:lng_terminals|"));
+    assert.deepEqual(Object.keys(sent), ["a::cap1", "a::cap2"]);
+    // the mark of these values as every earlier page wrote it: if it changes, every copied change goes out again
+    var s = JSON.stringify([{Capacity: "3"}, [OLD, NEW], []]), h = 0;
+    for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
+    assert.equal(sent["a::cap1"][1], h);
+  });
+});
+
+test("copying a batch accepts the changes with no call yet", function () {
+  var P = batchPage(2, {decision: null, reviewed: false});
+  return P.booted.then(function () {
+    var A = P.app.api, saved = [];
+    A.copyText = function () {};
+    A.commit = function (recs) { saved = saved.concat(recs); return Promise.resolve(); };
+    A.refilter(true);
+    assert.match(openBatch(P), />accept and copy 2 terminals</);
+    press(P, "data-runact", "copy");
+    assert.deepEqual(saved.map(function (r) { return [r.key, r.decision, r.via]; }), [["a::cap1", "accept", "chrome-run"], ["a::cap2", "accept", "chrome-run"]]);
+  });
+});
+
 test("the message never sends Chrome to a section the instructions page does not have", function () {
   var doc = path.join(stub.ROOT, "..", "lng-terminals-researcher", "docs", "chrome_apply_instructions.md");
   if (!fs.existsSync(doc)) return;

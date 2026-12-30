@@ -136,8 +136,8 @@
     var KIND_LABEL = {ref: "ref", fill: "fill", status: "status", oo: "owners tab", route: "route", new_row: "new row",
                       dedupe: "possible duplicate", concern: "concern", routeqc: "route QC", route_suggestion: "route suggestion", monitor: "monitor", flag: "flag",
                       escalation: "escalation", unresolved: "unresolved", confirmed: "confirmed", other: "other"};
-    var SEV_TIP = {major: "major change: the data point moves \u2014 a blank is filled, a value is cleared or changed, or this is a status / route / new-row decision",
-                   minor: "minor change: the value stays as it is; the line only adds or re-verifies references"};
+    var SEV_TIP = {major: "Changes the data: a blank filled, a value changed or cleared, or a decision on a status, a route or a new row.",
+                   minor: "The value stays the same. Only source links are added or checked again."};
     // a dataset built before line severity existed parks every line on the major tab; a sticky banner says to rebuild it
     var STALE = "this dataset was built before line severity existed, so every line sits on the major tab. " +
                 "Rebuild it: restart the server without --no-build, or republish the dataset for the Google page.";
@@ -147,11 +147,11 @@
     var LIQUIDS = ["crude", "products", "ngl", "chem", "other"];
     var FUELS = ["gas"].concat(LIQUIDS);
     var FUEL_LABEL = {gas: "gas", oil: "liquid", crude: "crude oil", products: "refined products", ngl: "NGL and LPG", chem: "petrochemicals", other: "other liquids"};
-    var FUEL_TIP = {gas: "pipelines on the Gas tab", oil: "every pipeline on the Oil/NGL tab",
-                    crude: "crude oil and condensate", products: "gasoline, diesel, jet fuel, naphtha and other refined products",
-                    ngl: "natural gas liquids, including propane, butane and ethane",
-                    chem: "ethylene, propylene and other petrochemicals",
-                    other: "CO2, any other liquid, and entries whose fuel is not recorded or clear from the name"};
+    var FUEL_TIP = {gas: "Pipelines on the Gas tab.", oil: "Every pipeline on the Oil/NGL tab.",
+                    crude: "Crude oil and condensate.", products: "Gasoline, diesel, jet fuel, naphtha and other refined products.",
+                    ngl: "Natural gas liquids, including propane, butane and ethane.",
+                    chem: "Ethylene, propylene and other petrochemicals.",
+                    other: "CO2, other liquids, and pipelines with no clear fuel."};
     function liquidGroups(fuel) {
       var out = {};
       String(fuel || "").toLowerCase().split(/[,;\/]|\band\b/).forEach(function (t) {
@@ -362,9 +362,9 @@
       // every liquid group ticked reads as one "liquid" box
       if (LIQUIDS.every(function (k) { return fuels.indexOf(k) >= 0; })) fuels = fuels.filter(function (k) { return LIQUIDS.indexOf(k) < 0; }).concat("oil");
       $("scope").innerHTML = fuels.map(function (k) {
-        return '<span class="cbox fbox" data-tip="fuel filter: ' + esc(FUEL_TIP[k]) + '">' + FUEL_LABEL[k] + "</span>";
+        return '<span class="cbox fbox" data-tip="' + esc(FUEL_TIP[k]) + '\nChange this with the filters.">' + FUEL_LABEL[k] + "</span>";
       }).join("") + list.map(function (k) {
-        return '<span class="cbox" data-tip="country filter: ' + esc(cname(k)) + ' pipelines (' + A.cards().filter(function (p) { return p._countries.indexOf(k) >= 0; }).length + ' in this batch)">' + esc(cname(k)) + "</span>";
+        return '<span class="cbox" data-tip="This page has ' + A.plural(A.cards().filter(function (p) { return p._countries.indexOf(k) >= 0; }).length, "pipeline") + ' in ' + esc(cname(k)) + '.\nChange this with the filters.">' + esc(cname(k)) + "</span>";
       }).join("");
     }
     // ---- the queue tabs: suggestions | new, with new pipelines | leads under new (the GOGPT layout, Baird 2026-12-18) ----
@@ -375,10 +375,10 @@
     function setNewSub(t) { NEWSUB = t; try { localStorage.setItem("review-pipelines-newsub", t); } catch (e) { /* ignore */ } }
     // whether the left list shows a card: its tab is open and, on the new tab, its sub-tab too
     function inQueue(p) { return qtabOf(p) === QTAB && (QTAB !== "new" || newSubOf(p) === NEWSUB); }
-    var QTAB_TIP = {suggestions: "pipelines already in the sheet with changes or items to decide, plus owner spellings and scope-level items",
-                    new: "pipelines the batch found that the sheet does not have: candidate rows to add, and discovery leads",
-                    duplicates: "groups of rows that may be one pipeline entered twice: decide which row to delete"};
-    var NEWSUB_TIP = {rows: "candidates with a new row written out: decide whether to add it", leads: "candidates with only discovery leads or monitor notes and no row yet"};
+    var QTAB_TIP = {suggestions: "Pipelines already in the sheet, with changes or questions to decide. Owner spellings are here too.",
+                    new: "Pipelines the sheet does not have yet: ones to add, and early leads.",
+                    duplicates: "Rows that may be the same pipeline entered twice. Decide which row to delete."};
+    var NEWSUB_TIP = {rows: "New pipelines that are ready to add. Accept the ones that belong in the sheet.", leads: "Possible new pipelines without enough evidence to add yet."};
     // the tab buttons with how many cards each would list under the current filters, and how many of those are still open
     function renderQtabs() {
       var box = $("qtabs");
@@ -393,7 +393,7 @@
       });
       box.innerHTML = [["suggestions", "suggestions"], ["new", "new"], ["duplicates", "duplicates"]].map(function (t) {
         var k = c[t[0]];
-        return '<button type="button" role="tab" data-qtab="' + t[0] + '" aria-selected="' + (QTAB === t[0]) + '"' + tipAttrs(QTAB_TIP[t[0]] + ". " + k.open + " of the " + k.n + " listed still open") + ">" +
+        return '<button type="button" role="tab" data-qtab="' + t[0] + '" aria-selected="' + (QTAB === t[0]) + '"' + tipAttrs(QTAB_TIP[t[0]] + A.stillToDo(k)) + ">" +
           t[1] + ' <span class="n">' + k.n + "</span></button>";
       }).join("");
       var sbox = $("qsubs");
@@ -401,7 +401,7 @@
       sbox.hidden = QTAB !== "new";
       sbox.innerHTML = [["rows", "new pipelines"], ["leads", "leads"]].map(function (t) {
         var k = sub[t[0]];
-        return '<button type="button" role="tab" data-qsub="' + t[0] + '" aria-selected="' + (NEWSUB === t[0]) + '"' + tipAttrs(NEWSUB_TIP[t[0]] + ". " + k.open + " of the " + k.n + " listed still open") + ">" +
+        return '<button type="button" role="tab" data-qsub="' + t[0] + '" aria-selected="' + (NEWSUB === t[0]) + '"' + tipAttrs(NEWSUB_TIP[t[0]] + A.stillToDo(k)) + ">" +
           t[1] + ' <span class="n">' + k.n + "</span></button>";
       }).join("");
     }
@@ -553,7 +553,7 @@
       var facts = [];
       if (l.evidence_date) facts.push(chip("evidence " + l.evidence_date));
       if (l.class_out === "STALE") facts.push(chip("stale flag", "warn"));
-      if (l.publishers < 2) facts.push(chip("single source", "single", "fewer than 2 distinct publishers: a status change stays green only on 2+ (rule 4)"));
+      if (l.publishers < 2) facts.push(chip("single source", "single", "Only one publisher states this. A status change needs two separate publishers for high confidence."));
       else facts.push(chip(l.publishers + " publishers"));
       return pairTable(rows) + '<div class="facts">' + facts.join(" ") + "</div>";
     }
@@ -643,22 +643,22 @@
     }
     // the tab says major or minor and the table shows what moves, so the only chip is the one that warns about an old dataset
     function sevChip(l) {
-      return l.severity ? "" : chip("severity unknown", "", "this line was staged before severity existed in the dataset: rebuild it (see the banner)");
+      return l.severity ? "" : chip("severity unknown", "", "This page is too old to sort major from minor changes. The banner says how to update it.");
     }
     // one mark per proposed URL whose checks failed or never ran; none when it loads, states the value and names the pipeline
     function vmark(u, l) {
       var v = null;
       (l.verifications || []).forEach(function (x) { if (x.url === u) v = x; });
-      if (!v) return chip("unchecked", "", "no verification record for this URL: url_verifier did not check it at staging, so whether it loads, states the value or names the pipeline is unknown");
+      if (!v) return chip("unchecked", "", "Nobody has checked this link. Open it and look for the value and the pipeline's name.");
       var bad = [];
       if (!v.ok) bad.push("load");
       if (!v.contains_value) bad.push("value");
       if (!v.name_found) bad.push("name");
       if (!bad.length) return "";
-      var tip = "URL verifier checks:\n" +
-        (v.ok ? "✓" : "✗") + " loads: the page fetched and its text is readable\n" +
-        (v.contains_value ? "✓" : "✗") + " states value: the proposed value (or a unit equivalent) is on the page\n" +
-        (v.name_found ? "✓" : "✗") + " names pipeline: the pipeline's name is on the page";
+      var tip = "What an automatic check of this link found:\n" +
+        (v.ok ? "✓" : "✗") + " the page opens\n" +
+        (v.contains_value ? "✓" : "✗") + " the value is on the page\n" +
+        (v.name_found ? "✓" : "✗") + " the pipeline's name is on the page";
       return chip("✗ " + bad.join(", "), "bad", tip, v.note);
     }
 
@@ -705,7 +705,7 @@
         rows.map(function (r) {
           var del = r.role === "drop";
           return '<tr class="' + (del ? "drop" : "keep") + '">' + cols.map(function (c) {
-            if (c[0] === "row") return "<td>" + (r.row == null ? '<span class="muted">gone</span>' : esc(r.row)) + " " + chip(del ? "delete" : "keep", del ? "warn" : "ok", del ? "proposed: delete this row" : "this row stays") + "</td>";
+            if (c[0] === "row") return "<td>" + (r.row == null ? '<span class="muted">gone</span>' : esc(r.row)) + " " + chip(del ? "delete" : "keep", del ? "warn" : "ok", del ? "The suggestion is to delete this row." : "This row stays.") + "</td>";
             return "<td>" + (blankv(val(r, c[0])) ? '<span class="muted">blank</span>' : esc(val(r, c[0]))) + "</td>";
           }).join("") + "</tr>";
         }).join("") + "</table></div>" + (same.length ? '<div class="dupsame">every row: ' + esc(same.join(" · ")) + "</div>" : "");
@@ -720,7 +720,7 @@
       var lead = nDel ? "These " + rows.length + " rows look like " + (rows.length - nDel === 1 ? "one pipeline" : rows.length - nDel + " pipelines") + " entered more than once" : "These " + rows.length + " rows are different pipelines";
       var why = (g.group_why ? '<div class="dtxt">' + linkText(g.group_why) + "</div>" : "") +
         (nSrc ? '<div class="dtxt">' + g.urls.map(function (u) { return urlLink(u); }).join("<br>") + "</div>" : "");
-      return '<div class="item dupintro' + (done ? " done" : "") + '"><div class="row1">' + chip("the rows", "", "the rows this card is about; the decisions are below") + " <b>" + esc(lead) + "</b></div>" + rowsTable(rows) +
+      return '<div class="item dupintro' + (done ? " done" : "") + '"><div class="row1">' + chip("the rows", "", "The rows to compare. The decisions are below.") + " <b>" + esc(lead) + "</b></div>" + rowsTable(rows) +
         fold("why" + (nSrc ? " and " + nSrc + " source" + (nSrc === 1 ? "" : "s") : ""), why) + "</div>";
     }
     function fold(summary, inner) { return inner ? '<details class="dupnotes" data-more><summary>' + summary + "</summary>" + inner + "</details>" : ""; }
@@ -872,7 +872,7 @@
         }
         var nrep = pl.cells.filter(function (c) { return c.replaces; }).length;
         var rows = pl.cells.map(function (c) {
-          return "<tr" + (c.replaces ? ' class="replaces" title="this cell holds the value the reviewer saw; the accepted change replaces it"' : "") + "><td>" + esc(c.ProjectID) + "</td><td>" + esc(c.column) + (c.replaces ? " <b>replaces</b>" : "") + "</td><td>" + esc(c.cell) + "</td><td>" + esc(String(c.before).slice(0, 60)) +
+          return "<tr" + (c.replaces ? ' class="replaces" title="The accepted change replaces the value in this cell."' : "") + "><td>" + esc(c.ProjectID) + "</td><td>" + esc(c.column) + (c.replaces ? " <b>replaces</b>" : "") + "</td><td>" + esc(c.cell) + "</td><td>" + esc(String(c.before).slice(0, 60)) +
             "</td><td>" + esc(String(c.after).slice(0, 140)) + "</td></tr>";
         }).join("");
         dlg.innerHTML = "<h3>push " + n + " cell" + (n === 1 ? "" : "s") + " to the backend sheet</h3>" +
@@ -974,13 +974,13 @@
       "</ul>";
     }
 
-    var CONF = "confidence level (rule 4)";
+    var CONF = "How well the sources support this. A status change needs two separate publishers for high confidence.";
     return {
       name: "pipelines",
       cards_key: "pipelines",
       words: {card: "pipeline", cards: "pipelines", line: "change", lines: "changes"},
       searchPlaceholder: "name / project id / country",
-      pidTip: "click to copy the ProjectID",
+      pidTip: "Click to copy the ProjectID.",
       references: false,
       progressItems: false,
       // the vocabularies: the built page's tracker block (TrackerConfig.page_block) wins where it has them
@@ -990,9 +990,9 @@
       other_calls: TB.other_calls || ["noted", "todo", "dismissed"],
       info_kinds: TB.info_kinds || ["confirmed"],
       kind_label: KIND_LABEL,
-      call_help: {confirmed: "the concern stands", dismissed: "the concern is closed", needs_research: "goes to a research / update worklist",
-                  noted: "seen, nothing to do", todo: "to do later"},
-      call_hint: {concern: "confirmed: it stands; dismissed: closed; needs research: to an Update worklist. A concern with a candidate on a change is also answered from that change: accept the proposal dismisses it, accept candidate confirms it",
+      call_help: {confirmed: "The problem is real.", dismissed: "Not a problem. Closes it.", needs_research: "Sends it back to be researched again.",
+                  noted: "Read, nothing to do.", todo: "To do later."},
+      call_hint: {concern: "confirmed: the problem is real.\ndismissed: not a problem, closes it.\nneeds research: sends it back to be researched again.\nIf the concern suggests another value, you can also answer it on the change itself.",
                   other: ""},
       sev_tip: SEV_TIP,
       tier_tip: {high: CONF, medium: CONF, low: CONF},
@@ -1004,13 +1004,13 @@
       expose: {setLive: setLive},
 
       slots: {
-        "header-buttons": '<button id="sync" class="ghost" hidden>&#8635; refresh backend</button><button id="push" class="ghost" hidden data-tip="write the accepted changes into the backend sheet">&#8682; push changes</button>',
+        "header-buttons": '<button id="sync" class="ghost" hidden>&#8635; refresh backend</button><button id="push" class="ghost" hidden data-tip="Writes the accepted changes to the live sheet.">&#8682; push changes</button>',
         "queue-pane": '<div id="qtabs" class="tabs qtabs" role="tablist" aria-label="queue"></div><div id="qsubs" class="tabs qtabs qsubs" role="tablist" aria-label="new" hidden></div>',
         "filters": '<span id="f-fuel" class="countries" role="group" aria-label="fuel"></span><span id="f-country" class="countries" role="group" aria-label="country" hidden></span>' +
-          '<label data-after="f-kind" data-tip="major: the data point moves (fill, clear, change, status, route, new row); minor: the value stands and only references are added">severity <select id="f-severity"></select></label>',
+          '<label data-after="f-kind" data-tip="Major changes the data. Minor only adds or checks source links.">severity <select id="f-severity"></select></label>',
         "filters-more": '<label data-before="f-column">class <select id="f-class_out"><option value="">any</option></select></label>' +
-          '<label class="check" data-tip="decided changes whose backend cells have changed since the call was made"><input type="checkbox" id="f-drift" aria-description="decided changes whose backend cells have changed since the call was made"> sheet changed since decided</label>' +
-          '<label class="check" data-tip="validity concerns no change answers: nothing is proposed on the columns they question (selects the concern kind)"><input type="checkbox" id="f-contested" aria-description="validity concerns no change answers: nothing is proposed on the columns they question"> unanswered concerns</label>' +
+          '<label class="check" data-tip="Changes you decided, where the sheet has been edited since. Look at these again."><input type="checkbox" id="f-drift" aria-description="Changes you decided, where the sheet has been edited since. Look at these again."> sheet changed since decided</label>' +
+          '<label class="check" data-tip="Concerns about a value that no suggested change deals with."><input type="checkbox" id="f-contested" aria-description="Concerns about a value that no suggested change deals with."> unanswered concerns</label>' +
           '<label class="check"><input type="checkbox" id="f-owners"> owners tab</label>'
       },
 
@@ -1245,17 +1245,17 @@
         return (function () {
           var minor = p.lines.filter(function (l) { return sevOf(l) === "minor"; });
           var on = minor.some(function (l) { return !cur(l); });
-          var why = !minor.length ? "no minor changes on this pipeline" : "every minor change is already decided";
+          var why = !minor.length ? "No minor changes on this pipeline." : "Every minor change is already decided.";
           return '<button type="button" class="bulk b-accept' + (on ? "" : " off") + '" data-bulk="bulk-minor"' + (on ? "" : ' aria-disabled="true" data-why="' + esc(why) + '"') +
-            tipAttrs(on ? "accept every undecided minor change on this pipeline (refs only, the values stand; rival candidates left to decide by hand) that the filters show" : why) + ">accept all minor changes</button>";
+            tipAttrs(on ? "Accepts the minor changes you can see here and have not decided. Changes with a second suggested value are left for you." : why) + ">accept all minor changes</button>";
         })() +
-          '<button type="button" class="bulk b-accept" data-bulk="bulk-high"' + tipAttrs("accept every undecided high-confidence change on this pipeline, major or minor (rival candidates left to decide by hand) that the filters show") + ">accept all high-conf changes</button>" +
+          '<button type="button" class="bulk b-accept" data-bulk="bulk-high"' + tipAttrs("Accepts the high-confidence changes you can see here and have not decided. Changes with a second suggested value are left for you.") + ">accept all high-conf changes</button>" +
           (function () {
             var nonHigh = p.lines.filter(function (l) { return tierOf(l) !== "high"; });
             var on = nonHigh.some(function (l) { return !cur(l); });
             var why = !nonHigh.length ? "all suggestions are high-confidence" : "every medium- and low-confidence suggestion is already decided";
             return '<button type="button" class="bulk b-hold' + (on ? "" : " off") + '" data-bulk="bulk-all"' + (on ? "" : ' aria-disabled="true" data-why="' + esc(why) + '"') +
-              tipAttrs(on ? "accept every undecided change on this pipeline, any confidence level (rival candidates left to decide by hand) that the filters show" : why) + ">accept all changes</button>";
+              tipAttrs(on ? "Accepts every change you can see here and have not decided, at any confidence. Changes with a second suggested value are left for you." : why) + ">accept all changes</button>";
           })();
       },
       // a line with a live rival candidate is left to decide by hand
@@ -1285,15 +1285,15 @@
         chips.push(base[1]);
         var rivals = liveRivals(l);
         var agree = (l.rivals || []).filter(function (r) { return r.agrees && r.agrees.length && agreesOn(l, r.agrees[0]).length; });
-        if (agree.length) chips.push(chip("concern agrees", "ok", "an open concern's candidate on " + agree.map(function (r) { return r.agrees.join(", "); }).join("; ") + " equals this proposed value; accepting it records a dismissed call on the concern"));
-        if (rivals.length) chips.push(chip("rival candidate", "cont", "a validity concern proposes a different value for this cell: take it with accept candidate (c), or accept the proposal and the concern is dismissed"));
-        if (l.in_backend) chips.push(chip("in sheet", "", "the snapshot already holds this value and these refs"));
-        if (routeAdded(l)) chips.push(chip(("already added " + String(l.applied.at || "").slice(0, 10)).trim(), "ok", "this geometry is in the routes repo" + (l.applied.commit ? " (commit " + l.applied.commit + ")" : "") + " and the sheet's route columns say mapped: nothing to decide"));
+        if (agree.length) chips.push(chip("concern agrees", "ok", "An open concern suggests the same value for " + agree.map(function (r) { return r.agrees.join(", "); }).join("; ") + ". Accepting this change also closes the concern."));
+        if (rivals.length) chips.push(chip("rival candidate", "cont", "A concern suggests a different value here. Press accept candidate (c) to use that one, or accept to use this one and close the concern."));
+        if (l.in_backend) chips.push(chip("in sheet", "", "The sheet already has this value and these links."));
+        if (routeAdded(l)) chips.push(chip(("already added " + String(l.applied.at || "").slice(0, 10)).trim(), "ok", "This route is already added and the sheet says it is mapped. Nothing to decide." + (l.applied.commit ? "\nCommit " + l.applied.commit + "." : "")));
         if (l.route_disagree) chips.push(chip("route and sheet disagree", "warn", l.route_disagree));
-        if (l.applied && l.applied.by === "push") chips.push(chip("pushed " + timeOf(l.applied.at), "ok", "push.py wrote this line to the backend sheet (cells read back after the write); the next backend refresh shows it as in backend"));
-        if (l.drift && cur(l)) chips.push(chip("sheet changed since decided", "warn", "the backend cells this call was judged against have changed since (it was decided on " + (l.drift.decided_snapshot || "an earlier snapshot") + "): look again, then press the call again to confirm it against the current sheet"));
-        if (l.live) chips.push(chip("sheet changed live", "warn", "the backend sheet, read just now, differs from what this change was judged against: " + l.live.map(function (c) { return c[0] + " was " + (c[1] || "blank") + ", is now " + (c[2] || "blank"); }).join("; ") + ". publish again to rebuild the proposal against the new values"));
-        if (l.sheet_row_moved) chips.push(chip("row re-resolved", "", "the record's sheet_row was stale; this is the live row"));
+        if (l.applied && l.applied.by === "push") chips.push(chip("pushed " + timeOf(l.applied.at), "ok", "This change was written to the live sheet and checked there."));
+        if (l.drift && cur(l)) chips.push(chip("sheet changed since decided", "warn", "The sheet was edited after you decided this" + ". Look again, then press your decision again to confirm it."));
+        if (l.live) chips.push(chip("sheet changed live", "warn", "The live sheet no longer matches what this change was based on: " + l.live.map(function (c) { return c[0] + " was " + (c[1] || "blank") + ", is now " + (c[2] || "blank"); }).join("; ") + ".\nThis page has to be rebuilt to use the new values."));
+        if (l.sheet_row_moved) chips.push(chip("row re-resolved", "", "The pipeline moved to another row in the sheet. This is the row it is on now."));
         return chips;
       },
       lineTitle: function (l) { return l.kind === "new_row" ? (l.name || "candidate") : lineCols(l); },
@@ -1312,7 +1312,7 @@
         return rivals.map(function (r) {
           var on = cur(l) === "suggest" && l.rival === r.key;
           return '<button type="button" class="b-candidate" data-candidate="' + esc(r.key) + '"' + (dis ? ' aria-disabled="true"' + tipAttrs(A.NOT_YET)
-            : tipAttrs("record the concern's candidate (" + r.value + ") as the suggested value and confirm the concern; it goes to the Update worklist, never straight to the sheet")) +
+            : tipAttrs("Uses the concern's value (" + r.value + ") and confirms the concern. The next update enters it, so the sheet does not change now.")) +
             ' aria-pressed="' + on + '">accept candidate' + (rivals.length > 1 ? " " + esc(r.value) : "") + "</button>";
         }).join("");
       },
@@ -1331,14 +1331,14 @@
       itemButtons: function (it) {
         if (it.kind !== "dedupe") return null;
         return it.action === "delete"
-          ? [["accept", "accept", "a duplicate: delete this row"], ["hold", "hold", "undecided: the row stays for now"], ["reject", "reject", "not a duplicate: the row stays"]]
-          : [["accept", "accept", "different pipelines: every row stays"], ["hold", "hold", "undecided"], ["reject", "reject", "one of these is a duplicate: say which in the note"]];
+          ? [["accept", "accept", "This row is a duplicate and should be deleted."], ["hold", "hold", "Not sure yet. The row stays for now."], ["reject", "reject", "Not a duplicate. The row stays."]]
+          : [["accept", "accept", "These are different pipelines. Every row stays."], ["hold", "hold", "Not sure yet. Every row stays for now."], ["reject", "reject", "One of these is a duplicate. Say which one in the note."]];
       },
       itemChips: function (it) {
         if (it.kind === "dedupe") {
           var c = CONF_CHIP[it.confidence], n = it.action === "delete" ? (it.loses || []).length : 0;
           return (it.backend_resolved ? chip("settled in the backend", "ok", it.backend_resolved) : "") + (c ? " " + chip(c[0], c[1], c[2]) : "") +
-            (n ? " " + chip("loses " + n + " value" + (n === 1 ? "" : "s"), "warn", "this row holds values its kept row does not; open the dropdown below to see them") : "");
+            (n ? " " + chip("loses " + n + " value" + (n === 1 ? "" : "s"), "warn", "Deleting this row loses values the other row does not have. Open the list below to see them.") : "");
         }
         return it.tier ? A.tierChip(it) : "";
       },
@@ -1444,7 +1444,7 @@
         var dirs = d.dirs || [], scope = d.scope || {}, St = A.Store;
         delete document.querySelector(".top h1").dataset.tip;   // core sets a batch-list tip; not useful here
         $("sync").hidden = !St.caps.refresh;          // shipped hidden: the Google page and a --no-build server cannot refresh
-        $("sync").dataset.tip = "pull the live sheet (~1 min), rebuild, and mark changes it already holds";
+        $("sync").dataset.tip = "Reads the live sheet again and marks the changes it already has. Takes about a minute.";
         $("push").hidden = !St.caps.push;
         $("qtabs").addEventListener("click", onQtabClick);
         $("qsubs").addEventListener("click", onQsubClick);

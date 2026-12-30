@@ -260,7 +260,7 @@ test("the bulk buttons are enabled only when a counted line is left", function (
     A.renderCard();
     var html = P.$("card").innerHTML;
     assert.match(html, /class="bulk b-accept off" data-bulk="bulk-minor"/, "accept all minor changes is drawn enabled");
-    assert.match(html, /no minor change on this card is waiting on a call/);
+    assert.match(html, /Every minor change on this card is already decided\./);
     L["a::W1:3"].applied = null;          // the push never happened: the minor line is open again
     A.renderCard();
     assert.match(P.$("card").innerHTML, /class="bulk b-accept" data-bulk="bulk-minor"/, "accept all minor changes is drawn off");

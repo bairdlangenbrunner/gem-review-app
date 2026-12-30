@@ -47,7 +47,7 @@
 .qtabs button { font-size: 14px; flex: 1 1 auto; white-space: nowrap; padding-left: 6px; padding-right: 6px; }
 .qtabs button .n { color: var(--muted); font-weight: 400; }
 .qsubs { padding-top: 4px; }
-.qsubs[hidden], .qhead[hidden] { display: none; }
+.qsubs[hidden] { display: none; }
 .qsubs button { font-size: 13px; }
 
 /* copy for Chrome on the card head, and the batch button above the list */
@@ -57,24 +57,7 @@
 .scope .nplants.nchanges { margin-left: -2px; }   /* one word space after "terminals," */
 .flatcard { margin-top: 8px; }
 .flatcard .items { margin-top: 12px; }
-.qhead { display: flex; flex: 0 0 auto; padding: 6px 10px; }
-.qhead .runbtn { flex: 1 1 auto; font-size: 13px; font-weight: 600; text-align: center; white-space: nowrap; color: var(--ink); background: color-mix(in srgb, var(--ink) 6%, var(--panel)); border-color: var(--rule); }
-.qhead .runbtn:hover { background: color-mix(in srgb, var(--ink) 14%, var(--panel)); }
 /* the dialog of the batch: the size buttons and the list of changes to read before copying */
-dialog[data-kind="run"] { max-width: 760px; max-height: 88vh; overflow: auto; line-height: 1.45; }
-.runsizes { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; }
-.runsizes button { min-height: 0; padding: 3px 12px; }
-.runsizes button[aria-pressed="true"] { border-color: var(--ink); color: var(--ink); font-weight: 600; }
-.runprac { display: block; margin: 8px 0; }
-.runwarn { color: var(--warn); }
-.runfresh { color: var(--warn); font-weight: normal; font-size: 0.9em; }
-#run-err:empty { display: none; }
-.runlist { padding-left: 24px; }
-.runlist > li { margin: 10px 0; }
-.runlist ul { padding-left: 16px; }
-.runlist li li { margin: 6px 0; }
-.runval, .runlist details div { white-space: pre-line; overflow-wrap: anywhere; }
-dialog[data-kind="run"] .actions { position: sticky; bottom: -20px; background: var(--panel); padding: 10px 0; }
 
 /* On a phone the copy button goes under the name, and the tabs fit the width. */
 @media (max-width: 600px) {

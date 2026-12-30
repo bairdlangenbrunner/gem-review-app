@@ -506,23 +506,7 @@
         "Look at the Validation panel one last time and write VALIDATION CHECK: 1 of 1 terminals show no items, or 0 of 1 and list what is left.\nWhen everything is finished, end your last reply with the word DONE on its own line. If you are waiting for an answer from me, do not write it yet.\n";
     }
 
-    // ---- copy batch for Chrome: the next 5, 10, 20 or all terminals in the left list as one message ----
-    // The batch follows the list: its filters, its order and "hide done". Copying it is the approval of every change in it, so each undecided one is saved as accepted.
-    // A copied change is remembered in this browser, so the next batch starts after it.
-    var RUN_SIZES = [5, 10, 20, 0], RUN_SIZE_KEY = "review-chrome-run-size:lng_terminals", RUN = {size: 5, practice: false}, SENT = null;     // 0: every terminal in the list
-    try { var rs = localStorage.getItem(RUN_SIZE_KEY); if (rs !== null && RUN_SIZES.indexOf(+rs) >= 0) RUN.size = +rs; } catch (e) { /* storage blocked */ }
-    function runKey() { var c = window.REVIEW_STATIC || {}; return "review-chrome-sent:lng_terminals|" + (c.reviewer_name || c.reviewer || ""); }
-    function sentMap() {
-      if (!SENT) { try { SENT = JSON.parse(localStorage.getItem(runKey()) || "{}") || {}; } catch (e) { SENT = {}; } }
-      return SENT;
-    }
-    function saveSent() { try { localStorage.setItem(runKey(), JSON.stringify(sentMap())); } catch (e) { /* storage blocked: remembered until the page closes */ } }
-    function sentMark(l) {                                           // a change whose values or links differ from what was copied goes out again
-      var s = JSON.stringify([l.proposed_values || {}, l.proposed_refs || [], l.cells || []]), h = 0;
-      for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
-      return h;
-    }
-    function wasSent(l) { var r = sentMap()[l.key]; return !!r && r[1] === sentMark(l); }
+    // ---- copy batch for Chrome: the shared A.copyBatch, with what is particular to a terminal ----
     function runLines(p) {
       var q = A.FS.q.trim().toLowerCase();
       return openLines(p).filter(function (l) {
@@ -531,23 +515,29 @@
         return d ? d === "accept" && !(A.hideDoneOn() && !A.S.stay[l.key]) : A.isOpen(l);
       });
     }
-    function chromeRun(size, practice) {
-      var out = {picked: [], ready: 0, sent: 0, creates: 0, fresh: 0, again: 0}, all = A.cards();
-      A.S.visible.forEach(function (i) {
-        var p = all[i];
-        if (A.queueHides(i) || !copyable(p)) return;
-        var acc = runLines(p), todo = practice ? acc : acc.filter(function (l) { return !cur(l) || !wasSent(l); });
-        out.sent += acc.length - todo.length;
-        if (!todo.length || (isNew(p) && !todo.some(function (l) { return l.kind === "new_terminal"; }))) return;
-        out.ready++;
-        if (size && out.picked.length >= size) return;
-        out.fresh += todo.filter(function (l) { return !cur(l); }).length;
-        if (!practice) out.again += todo.filter(wasSent).length;
-        if (isNew(p)) out.creates++;
-        out.picked.push({p: p, lines: linesInOrder(todo), others: openLines(p).filter(function (l) { return todo.indexOf(l) < 0; })});
-      });
-      return out;
-    }
+    var BATCH = A.copyBatch({
+      tracker: "lng_terminals", sizeKey: "review-chrome-run-size:lng_terminals", noun: "terminal",
+      takes: function (p) { return copyable(p); },
+      lines: runLines,
+      whole: function (p, todo) { return !isNew(p) || todo.some(function (l) { return l.kind === "new_terminal"; }); },      // a new terminal's units cannot go without the terminal itself
+      isNew: function (p) { return isNew(p); },
+      order: function (ls) { return linesInOrder(ls); },
+      others: function (p, todo) { return openLines(p).filter(function (l) { return todo.indexOf(l) < 0; }); },
+      mark: function (l) { return [l.proposed_values || {}, l.proposed_refs || [], l.cells || []]; },
+      text: function (picked, practice) { return chromeRunText(picked, practice); },
+      lineHtml: function (p, l, fresh) { return runLineHtml(p, l, fresh); },
+      place: function (p) { return p.country; },
+      what: function () { return "the changes of the next terminals"; },
+      missing: "missing data the form\u2019s Validation panel lists",
+      warnings: function (lines) {
+        var out = [], cos = companiesOf(lines), made = cos.filter(function (o) { return o.act === "create"; }), asks = cos.filter(function (o) { return o.act === "ask" || o.act === "skip"; });
+        function names(xs) { return xs.map(function (o) { return "<b>" + esc(o.name) + "</b>"; }).join(", "); }
+        if (made.length) out.push("You said to create " + (made.length === 1 ? "this company" : "these companies") + ", so the side panel does that if its own search finds nothing: " + names(made) + ".");
+        if (asks.length) out.push("No call to create " + (asks.length === 1 ? "this company" : "these companies") + " yet, so the side panel leaves " + (asks.length === 1 ? "it" : "them") + " out if GEM does not have " + (asks.length === 1 ? "it" : "them") + ": " + names(asks) + ".");
+        return out;
+      }
+    });
+    var chromeRun = BATCH.collect;
     function allLines(picked) { return [].concat.apply([], picked.map(function (x) { return x.lines; })); }
     function chromeRunText(picked, practice) {
       if (!picked.length) return "";
@@ -566,8 +556,7 @@
         "End with the word DONE on its own line. If you stopped early, send the same reply for the terminals you finished and leave out DONE.\n";
     }
     function linkList(urls) { return urls.length ? "<details><summary>" + plural(urls.length, "link") + " to add</summary>" + urls.map(function (u) { return "<div>" + A.linkText(u) + "</div>"; }).join("") + "</details>" : ""; }
-    function runLineHtml(p, l) {
-      var fresh = cur(l) ? "" : ' <span class="runfresh">not accepted yet' + (!RUN.practice && wasSent(l) ? ", copied before" : "") + "</span>";
+    function runLineHtml(p, l, fresh) {
       if (isRow(l)) {
         var urls = [];
         list(l.cells).forEach(function (c) { list(c.refs).forEach(function (u) { if (urls.indexOf(u) < 0) urls.push(u); }); });
@@ -581,82 +570,11 @@
       }).join("");
       return "<li><b>" + esc(lineWhere(p, l)) + "</b>" + fresh + what + linkList(newLinks(l).add) + "</li>";
     }
-    function runDialogHtml(run, text) {
-      var n = run.picked.length, edits = allLines(run.picked).length;
-      var h = "<h3>copy batch for Chrome</h3><p>Copies the changes of the next terminals in the list on the left as one message for the Claude in Chrome side panel. It follows the filters and \u201chide done\u201d, and takes the changes that are accepted or not decided yet, never one that is held or rejected. " +
-        "Read the list first: copying it is your approval of every change on it" + (RUN.practice ? "." : ", and each one not accepted yet is saved as accepted.") + " It also tells the side panel to fix what the form\u2019s Validation panel lists, from sources it opens itself. You see those fixes in its reply.</p>" +
-        '<div class="runsizes" role="group" aria-label="how many terminals"><span>terminals in this batch</span>' + RUN_SIZES.map(function (s) {
-          return '<button type="button" data-runsize="' + s + '" aria-pressed="' + (s === RUN.size) + '">' + (s || "all") + "</button>";
-        }).join("") + '</div><label class="runprac"><input type="checkbox" id="run-practice"' + (RUN.practice ? " checked" : "") + "> use the practice database (no accept is saved and nothing is remembered as copied)</label>";
-      h += "<p><b>" + (n ? plural(n, "terminal") + ", " + plural(edits, "change") + ", about " + Math.max(1, Math.round(text.length / 1000)) + ",000 characters.</b> " : "Nothing in the list on the left is ready to copy.</b> ") +
-        (run.fresh ? run.fresh + (run.fresh === 1 ? " change is" : " changes are") + " not accepted yet. " : "") + (run.again ? run.again + (run.again === 1 ? " change was" : " changes were") + " copied before but " + (run.again === 1 ? "has" : "have") + " no saved call, and will go out again. " : "") +
-        (run.ready > n ? plural(run.ready - n, "more terminal") + " in the list after this batch. " : "") + (run.sent ? plural(run.sent, "change") + " left out because " + (run.sent === 1 ? "it was" : "they were") + " copied before. " : "") + "</p>";
-      if (run.creates) h += '<p class="runwarn">' + plural(run.creates, "terminal") + " in this batch " + (run.creates === 1 ? "is" : "are") + " not in GEM yet. The side panel creates a new project for each one. Check each name below: a project cannot be deleted from here.</p>";
-      var cos = companiesOf(allLines(run.picked)), made = cos.filter(function (o) { return o.act === "create"; }), asks = cos.filter(function (o) { return o.act === "ask" || o.act === "skip"; });
-      function names(xs) { return xs.map(function (o) { return "<b>" + esc(o.name) + "</b>"; }).join(", "); }
-      if (made.length) h += '<p class="runwarn">You said to create ' + (made.length === 1 ? "this company" : "these companies") + ", so the side panel does that if its own search finds nothing: " + names(made) + ".</p>";
-      if (asks.length) h += '<p class="runwarn">No call to create ' + (asks.length === 1 ? "this company" : "these companies") + " yet, so the side panel leaves " + (asks.length === 1 ? "it" : "them") + " out if GEM does not have " + (asks.length === 1 ? "it" : "them") + ": " + names(asks) + ".</p>";
-      if (n > 10) h += '<p class="runwarn">This is a long batch. The side panel can lose track of a long message, so check the first few terminals before you leave it. 5 or 10 at a time is safer.</p>';
-      h += '<ol class="runlist">' + run.picked.map(function (x) {
-        return "<li><b>" + esc(x.p.name) + "</b>" + (x.p.country ? ", " + esc(x.p.country) : "") + "<ul>" + x.lines.map(function (l) { return runLineHtml(x.p, l); }).join("") + "</ul></li>";
-      }).join("") + '</ol><p class="err" id="run-err" role="alert"></p>';
-      return h + '<div class="actions">' + (Object.keys(sentMap()).length ? '<button type="button" data-runact="back"' + tipAttrs("forget the most recent copy, so its terminals go out in the next batch, and set the changes that copy accepted back to undecided. It does not undo anything typed into the database") + ">undo most recent copy</button>" : "") +
-        '<button type="button" data-runact="close">close</button>' + (n ? '<button type="button" class="dlg-ok" data-runact="copy">' + (run.fresh && !RUN.practice ? "accept and copy " : "copy ") + plural(n, "terminal") + "</button>" : "") + "</div>";
-    }
-    function showRun() {
-      var dlg = $("dialog"), run = chromeRun(RUN.size, RUN.practice), text = chromeRunText(run.picked, RUN.practice);
-      dlg.setAttribute("data-kind", "run");
-      dlg.innerHTML = runDialogHtml(run, text);
-      RUN.now = {run: run, text: text};
-      if (!dlg.open) dlg.showModal();
-    }
-    function runError(text) { RUN.saving = false; var box = $("run-err"); if (box) box.textContent = text; }
-    function undoCopy() {
-      var m = sentMap(), last = Object.keys(m).reduce(function (a, k) { return Math.max(a, m[k][0]); }, 0), keys = Object.keys(m).filter(function (k) { return m[k][0] === last; });
-      var undo = keys.filter(function (k) { return m[k][2] === 1; }).map(function (k) { return A.LINE_BY_KEY[k]; }).filter(function (l) { return l && cur(l) === "accept"; });      // only the accepts that copy saved itself
-      function forget() { keys.forEach(function (k) { delete m[k]; }); saveSent(); }
-      if (!undo.length || !A.Store.caps.decide) { forget(); showRun(); A.toast("the last copy is undone: its terminals will go out again"); return; }
-      RUN.saving = true;
-      A.commit(undo.map(function (l) { return {key: l.key, undo: true}; }), "undo of the last copy for Chrome").then(function () {
-        RUN.saving = false; forget(); A.changed(); showRun();
-        A.toast("the last copy is undone: " + plural(undo.length, "change") + " back to undecided");
-      }).catch(function (err) { runError("The undo was not saved (" + err.message + "). Press the button again."); });
-    }
-    function copyRun() {
-      var m = sentMap(), at = Object.keys(m).reduce(function (a, k) { return Math.max(a, m[k][0] + 1); }, Date.now()), now = RUN.now, n = now.run.picked.length, live = !RUN.practice, lines = allLines(now.run.picked);
-      var fresh = live ? lines.filter(function (l) { return !cur(l); }) : [], St = A.Store;
-      if (fresh.length && !St.caps.decide) return A.notYet();
-      // the copy comes first, while the click still allows it; the accepts follow, and the batch counts as copied only once they are saved in the shared log
-      A.copyText(now.text, plural(n, "terminal") + " copied for Claude in Chrome" + (live ? "" : " (practice database)") + ": paste into the side panel on the GEM web form");
-      function done() {
-        if (live) { lines.forEach(function (l) { m[l.key] = [at, sentMark(l), fresh.indexOf(l) >= 0 ? 1 : 0]; }); saveSent(); }
-        $("dialog").close();
-      }
-      if (!fresh.length && !(live && St.settled && St.status().state === "error")) return done();
-      RUN.saving = true;
-      (fresh.length ? A.commit(fresh.map(function (l) { return {key: l.key, decision: "accept", via: "chrome-run"}; }), "accept on " + plural(fresh.length, "change") + " copied for Chrome") : Promise.resolve()).then(function () {
-        return St.settled ? St.settled() : null;
-      }).then(function () { RUN.saving = false; done(); A.refilter(true); })
-        .catch(function (err) { runError("The accepts were not saved (" + err.message + "), so do not paste this batch yet. Press the copy button again."); });
-    }
-    function onRunDialog(e) {
-      if ($("dialog").getAttribute("data-kind") !== "run") return;
-      var size = e.target.closest("button[data-runsize]"), act = e.target.closest("button[data-runact]"), what = act && act.getAttribute("data-runact");
-      if (RUN.saving) return;
-      if (size) {
-        RUN.size = +size.getAttribute("data-runsize");
-        try { localStorage.setItem(RUN_SIZE_KEY, String(RUN.size)); } catch (err) { /* storage blocked */ }
-        showRun();
-      } else if (what === "close") $("dialog").close();
-      else if (what === "back") undoCopy();
-      else if (what === "copy" && RUN.now && RUN.now.text) copyRun();
-    }
-    function onRunPractice(e) { if (e.target && e.target.id === "run-practice") { RUN.practice = !!e.target.checked; showRun(); } }
     function chromeButton(p) {
       if (!copyable(p) || !openLines(p).length) return "";
       var n = openLines(p).filter(function (l) { return cur(l) === "accept"; }).length;
-      return '<button type="button" class="bulk chrome" data-chrome="1"' + tipAttrs(n ? "copy this terminal's " + plural(n, "accepted change") + " as a message to paste into Claude in Chrome on the GEM web form" :
-        "nothing here is accepted yet: this copies every proposed change that is not rejected for Claude in Chrome") + ">&#10697; copy for Chrome</button>";
+      return '<button type="button" class="bulk chrome" data-chrome="1"' + tipAttrs(n ? "Copies this terminal's " + plural(n, "accepted change") + " as a message. Paste it into Claude in Chrome on the GEM web form." :
+        "Nothing here is accepted yet, so this copies every change you have not rejected. Paste it into Claude in Chrome on the GEM web form.") + ">&#10697; copy for Chrome</button>";
     }
     function onChrome(e) {
       if (!e.target.closest("button[data-chrome]")) return false;
@@ -739,7 +657,7 @@
       function on(s) { return have.indexOf(s) >= 0 && (!sel.length || sel.indexOf(s) >= 0); }
       function check(s, cls, bold) {
         var ok = have.indexOf(s) >= 0, text = esc(s) + " (" + countCards("status", function (p) { return statusesOf(p).indexOf(s) >= 0; }) + ")";
-        return '<label class="check ' + cls + (ok ? "" : " none") + '"' + tipAttrs(!ok ? "no terminal on this page is under this" : bold ? "terminals GEM does not have: candidates to add, and the watch list" : "terminals with a unit in this status") +
+        return '<label class="check ' + cls + (ok ? "" : " none") + '"' + tipAttrs(!ok ? "No terminal on this page fits this." : bold ? "Terminals GEM does not have: ones to add, and the watch list." : "Terminals with a unit in this status.") +
           '><input type="checkbox" value="' + esc(s) + '"' + (ok ? "" : " disabled") + (on(s) ? " checked" : "") + "> " + (bold ? "<b>" + text + "</b>" : text) + "</label>";
       }
       function group(id, label, xs) {
@@ -780,9 +698,9 @@
     function renderScope() {
       var el = $("scope"), sel = countryPick();
       if (!el || !A.D) return;
-      el.innerHTML = countries().filter(function (c) { return !sel.length || sel.indexOf(c) >= 0; }).map(function (c) { return '<span class="cbox"' + tipAttrs("country filter: " + c) + ">" + esc(c) + "</span>"; }).join("") +
-        '<span class="nplants"' + tipAttrs("terminals and candidate terminals in view under the filters, across all tabs") + ">" + plural(countCards(null), "terminal") + ",</span>" +
-        '<span class="nplants nchanges"' + tipAttrs("changes on those terminals under the filters, major and minor") + ">" + plural(changesInView(), "change") + " in view</span>";
+      el.innerHTML = countries().filter(function (c) { return !sel.length || sel.indexOf(c) >= 0; }).map(function (c) { return '<span class="cbox"' + tipAttrs("This page is showing terminals in " + c + ".\nChange this with the filters.") + ">" + esc(c) + "</span>"; }).join("") +
+        '<span class="nplants"' + tipAttrs("Terminals that match your filters, on all tabs.") + ">" + plural(countCards(null), "terminal") + ",</span>" +
+        '<span class="nplants nchanges"' + tipAttrs("Changes on those terminals that match your filters, major and minor.") + ">" + plural(changesInView(), "change") + " in view</span>";
     }
 
     // ---- the queue tabs: suggestions | new. Under suggestions: changes | to check. Under new: new terminals | watch list. All show, even when one is empty (Baird 2026-12-28) ----
@@ -801,9 +719,9 @@
     function setSub(k) { SUB[QTAB] = k; save(QTAB === "new" ? "newsub" : "sugsub", k); }
     function inQueue(p) { return qtabOf(p) === QTAB && subOf(p) === SUB[QTAB]; }
     var TAB_LABEL = {suggestions: "suggestions", new: "new", changes: "changes", check: "to check", rows: "new terminals", watch: "watch list"};
-    var TAB_TIP = {suggestions: "terminals GEM already has: changes to decide, and terminals to check", new: "terminals GEM does not have: candidates to add, and the watch list",
-      changes: "terminals with changes to decide or a question to answer", check: "terminals in development with no suggested change: look each one over and set its Last Updated in the database",
-      rows: "candidates with a new row written out: decide whether to add it", watch: "projects without enough information to add yet"};
+    var TAB_TIP = {suggestions: "Terminals GEM already has: changes to decide, and terminals to check.", new: "Terminals GEM does not have: ones to add, and the watch list.",
+      changes: "Terminals with changes to decide or a question to answer.", check: "Terminals in development with no suggested change. Look each one over and set its Last Updated in the database.",
+      rows: "New terminals that are ready to add. Accept the ones that belong in GEM.", watch: "Projects without enough information to add yet."};
     function renderQtabs() {
       var box = $("qtabs"), sbox = $("qsubs"), all = A.cards(), c = {};
       if (!box || !sbox) return;
@@ -814,7 +732,7 @@
         [qtabOf(p), subOf(p)].forEach(function (k) { c[k].n++; if (!done) c[k].open++; });
       });
       function tab(attr, k, on) {
-        return '<button type="button" role="tab" data-' + attr + '="' + k + '" aria-selected="' + on + '"' + tipAttrs(TAB_TIP[k] + ". " + c[k].open + " of the " + c[k].n + " listed still open") + ">" + TAB_LABEL[k] + ' <span class="n">' + c[k].n + "</span></button>";
+        return '<button type="button" role="tab" data-' + attr + '="' + k + '" aria-selected="' + on + '"' + tipAttrs(TAB_TIP[k] + A.stillToDo(c[k])) + ">" + TAB_LABEL[k] + ' <span class="n">' + c[k].n + "</span></button>";
       }
       box.innerHTML = QTABS.map(function (k) { return tab("qtab", k, QTAB === k); }).join("");
       sbox.setAttribute("aria-label", QTAB);
@@ -929,8 +847,8 @@
       // one short line under the name and the id, in the GOGPT order: the two places to look it up, where it is, and anything unusual about the card
       cardContext: function (p) {
         var url = p.terminal_id && dbEditUrl(p);
-        return [url && '<a href="' + esc(url) + '" target="_blank" rel="noopener"' + tipAttrs("open this terminal in the GEM project database") + ">project db \u2197</a>",
-          /^https?:/.test(p.wiki || "") && '<a href="' + esc(p.wiki) + '" target="_blank" rel="noopener"' + tipAttrs("open this terminal's page on the GEM wiki") + ">wiki \u2197</a>",
+        return [url && '<a href="' + esc(url) + '" target="_blank" rel="noopener"' + tipAttrs("Opens this terminal in the GEM project database.") + ">project db \u2197</a>",
+          /^https?:/.test(p.wiki || "") && '<a href="' + esc(p.wiki) + '" target="_blank" rel="noopener"' + tipAttrs("Opens this terminal's page on the GEM wiki.") + ">wiki \u2197</a>",
           [p.area, p.country].filter(Boolean).map(esc).join(", "),
           p.pid !== "general" && !p.terminal_id && (p.lines.length ? "<b>not in GEM yet: a candidate terminal</b>" : "<b>watch list: nothing here changes a cell</b>"),
           p.terminal_id && (!p.lines.length || checkLine(p)) && "<b>no suggested changes</b>"];
@@ -984,12 +902,12 @@
       lineChips: function (l, base) {
         if (l.kind === "checked") return l.looked_at ? [] : [chip("not looked at", "warn", "The research batch has no record of looking at this terminal.")];
         var out = base.slice();
-        if (l.in_gem) out.unshift(chip("already in GEM", "ingem", "The export of the database already shows this change. It needs no call."));
+        if (l.in_gem) out.unshift(chip("already in GEM", "ingem", "GEM already shows this change. Nothing to decide."));
         else if (l.value_in_gem) out.push(chip("value in GEM, links are not", "", "The value is already in the database. The links proposed here are not all there."));
-        if (l.gem_changed) out.push(chip("GEM changed since", "warn", "Someone edited this cell after the change was staged."));
+        if (l.gem_changed) out.push(chip("GEM changed since", "warn", "Someone edited this value in GEM after this change was suggested. Compare the two before you decide."));
         if (l.rechecked && !l.in_gem) out.push(chip("checked, value stands", "", "The research confirmed the value GEM has. Only links may change."));
-        if ((l.missing_units || []).length) out.push(chip(plural(l.missing_units.length, "unit") + " not in GEM now", "warn", l.missing_units.join(", ")));
-        if ((l.not_in_export || []).length) out.push(chip("not in GEM now: " + (l.not_in_export.length > 2 ? l.not_in_export.length + " fields" : l.not_in_export.join(", ")), "warn", "The database export no longer has: " + l.not_in_export.join(", ") + ". The workbook leaves such a field out."));
+        if ((l.missing_units || []).length) out.push(chip(plural(l.missing_units.length, "unit") + " not in GEM now", "warn", "GEM no longer has: " + l.missing_units.join(", ") + "."));
+        if ((l.not_in_export || []).length) out.push(chip("not in GEM now: " + (l.not_in_export.length > 2 ? l.not_in_export.length + " fields" : l.not_in_export.join(", ")), "warn", "GEM no longer has: " + l.not_in_export.join(", ") + ". It is left out of the workbook."));
         return out;
       },
       counted: function (o) { return !o.in_gem && !preChecked(o); },
@@ -1005,7 +923,7 @@
         return l.kind !== "checked" || !l.decision ? null : (l.decision === "accept" ? "checked by " : "held for later by ") + (l.decided_by || "?");
       },
       lineActions: function (l) {
-        if (l.kind === "checked") return {buttons: [["accept", "checked", "I looked this terminal over and set its Last Updated in the database"], ["hold", "hold for later", "come back to this terminal later"]]};
+        if (l.kind === "checked") return {buttons: [["accept", "checked", "You looked this terminal over and set its Last Updated in the database."], ["hold", "hold for later", "Keeps this terminal on the list to come back to."]]};
         return isRow(l) ? {buttons: [["accept", "accept", "Put this row in the workbook."], ["hold", "hold", "Not sure yet. Leave it out for now."], ["reject", "reject", "Do not add it."]]} : null;
       },
 
@@ -1026,11 +944,9 @@
       onCardClick: onChrome,
       expose: {chromeText: chromeText, chromeRun: chromeRun, chromeRunText: chromeRunText},
       onBoot: function () {
-        $("run-btn").addEventListener("click", showRun);
+        BATCH.wire();
         $("qtabs").addEventListener("click", onQtabClick);
         $("qsubs").addEventListener("click", onQsubClick);
-        $("dialog").addEventListener("click", onRunDialog);
-        $("dialog").addEventListener("change", onRunPractice);
       },
 
       vmark: linkMark,
@@ -1063,7 +979,7 @@
       slots: {
         filters: '<span id="f-country" data-before="f-decision" class="countries" role="group" aria-label="country" hidden></span><span id="f-status" data-before="f-decision" class="countries" role="group" aria-label="status" hidden></span>',
         "queue-pane": '<div id="qtabs" class="tabs qtabs" role="tablist" aria-label="queue"></div><div id="qsubs" class="tabs qtabs qsubs" role="tablist" aria-label="suggestions"></div>' +
-          '<div id="qhead" class="qhead"><button type="button" id="run-btn" class="runbtn" aria-label="copy batch for Chrome" data-tip="copy the changes of the next 5, 10, 20 or all terminals on this tab as one message for Claude in Chrome; shows the list first">copy batch &rarr;</button></div>'
+          BATCH.button
       }
     };
   });

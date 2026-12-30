@@ -91,7 +91,7 @@ test("a tag says whether the database holds the link in this cell, under another
     assert.match(row, /stag stag-db"[^>]*>abp-1/);
     assert.match(row, /stag stag-new"[^>]*>epa-1/);
     // the GT2 capacity edit: the saved copy of the case page is in the database under Status, not under Capacity
-    assert.match(h, /abp-1<span class="stag-saved">saved<\/span><\/a> ?(<button[^>]*>[^<]*<\/button>)?<span class="stag-where">in db: Status<\/span>/);
+    assert.match(h, /abp-1<span class="stag-saved">saved<\/span><\/a> ?(<button[^>]*>[^<]*<\/button>)?<span class="stag-pub">pleanala.ie<\/span><span class="stag-where">in db: Status<\/span>/);
     // the list at the top: folded, every link once, split by whether the database holds it (Baird 2026-12-28)
     assert.match(h, /<details class="igroup srclegend" data-g="sources"><summary>sources for this plant <span class="n">\(1 new, 3 already in the database\)<\/span><\/summary>/);
     var parts = /<div class="srcpanel">([\s\S]*?)<\/details>/.exec(h)[1].split('<div class="srcpart">');
@@ -152,5 +152,17 @@ test("s shows and hides the card's source list (Baird 2026-12-28)", function () 
     assert.equal(d.open, true); assert.equal(S.igOpen.sources, true);
     press();
     assert.equal(d.open, false); assert.equal(S.igOpen.sources, false);
+  });
+});
+
+test("the publisher beside a tag carries a year only when the address holds a date", function () {
+  var P = page(dataset());
+  return P.booted.then(function () {
+    var A = P.app.api;
+    assert.equal(A.publisherLabel("https://www.utilitydive.com/news/2025/03/14/gas-plant"), "utilitydive.com, 2025");
+    assert.equal(A.publisherLabel("https://www.example.com/press/2026-05-18-plant"), "example.com, 2026");
+    assert.equal(A.publisherLabel("https://www.eia.gov/electricity/data/eia860m/"), "EIA");
+    assert.equal(A.publisherLabel("https://psc.ky.gov/case/2025-00045"), "Kentucky PSC", "a docket number is not a date");
+    assert.equal(A.publisherLabel("https://web.archive.org/web/20260101000000/https://www.rte.ie/a"), "rte.ie", "the saved copy's own date is not the publication's");
   });
 });

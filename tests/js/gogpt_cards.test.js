@@ -83,7 +83,7 @@ test("the queue lists the sections in order, with their card counts; a plant GEM
     assert.deepEqual(plain(A.cards().map(function (p) { return p.pid; })), ["L1", "L1#add", "new:severn-barge-station", "L1#watch"]);
     A.S.hideDone = false;
     A.FS.status = []; A.refilter(true);          // every status on: Brandywine is operating, so the default filter would hide it
-    A.renderQueue();
+    A.selectPipe(find(A, "L1"));                 // the default view lists only new plants, so the page opened on that tab
     var html = P.$("pipes").innerHTML;
     var secs = [], re = /<li class="qsec">.*?>([a-z ]+)<\/span> <span class="n">(\d+)<\/span><\/li>/g, m;
     while ((m = re.exec(html))) secs.push(m[1] + " " + m[2]);
@@ -381,9 +381,9 @@ test("a plant with no suggested changes: one flat card with a checked / hold for
     assert.match(ctx, /<b>no suggested changes<\/b>/);
     assert.doesNotMatch(ctx, /unrated/);                                          // no confidence summary on this card
     A.S.hideDone = false; A.renderQueue();
-    // the queue lists one tab at a time: a plant with nothing proposed sits on "to check", not "suggestions"
-    assert.doesNotMatch(P.$("pipes").innerHTML, /Zed peaker/);
-    assert.match(P.$("qtabs").innerHTML, /data-qtab="suggestions" aria-selected="true"[^>]*>suggestions <span class="n">0<\/span>/);
+    // the queue lists one tab at a time: a plant with nothing proposed sits on "to check", not "suggestions", and the page opens there when suggestions is empty
+    assert.match(P.$("pipes").innerHTML, /Zed peaker/);
+    assert.match(P.$("qtabs").innerHTML, /data-qtab="suggestions" aria-selected="false"[^>]*>suggestions <span class="n">0<\/span>/);
     assert.match(P.$("qtabs").innerHTML, />new <span class="n">2<\/span>/);
     assert.match(P.$("qtabs").innerHTML, />to check <span class="n">1<\/span>/);
     A.selectPipe(A.cards().findIndex(function (p) { return p.pid === "L9"; }));   // opening it switches the tab
@@ -1099,5 +1099,22 @@ test("tags mark the exception only: a high confidence change with checked links 
   return Promise.all([chipsOf({verifications: {[url]: ok}}), chipsOf({tier: "medium", verifications: {[url]: Object.assign({}, ok, {contains_value: false})}})]).then(function (r) {
     assert.deepEqual(plain(r[0]).filter(function (t) { return t !== "add"; }), []);
     assert.ok(r[1].indexOf("medium") >= 0 && r[1].indexOf("✗ value") >= 0, r[1].join(", "));
+  });
+});
+
+test("a first visit opens on the first tab with something in it, and saves nothing", function () {
+  var P = page(dataset());
+  return P.booted.then(function () {
+    assert.match(P.$("qtabs").innerHTML, /data-qtab="new" aria-selected="true"/);
+    assert.match(P.$("pipes").innerHTML, /class="sel"/, "the open card is one the tab lists");
+  });
+});
+
+test("a card for a plant GEM does not track never says its sources are new", function () {
+  var P = page(dataset());
+  return P.booted.then(function () {
+    var html = showCard(P, "new:severn-barge-station");
+    assert.match(html, /sources for this plant <span class="n">\(\d+\)<\/span>/);
+    assert.doesNotMatch(html, /stag-where new/);
   });
 });
