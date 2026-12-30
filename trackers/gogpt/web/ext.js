@@ -152,7 +152,7 @@
     // one plant, however many cards it has: a tracked plant's plant, "new units at" and watch cards share its GEM location id
     function plantIdOf(p) { return p.plant_pid || p.pid; }
     // a plant counts once under a menu value when any of its rows or items passes every other filter (Baird 2026-12-09: the menus used to count rows)
-    // a card "hide done" drops from every list: the header count and the menu counts leave it out too, so they add up to what the tabs list (Baird 2026-12-23)
+    // a card "hide done" drops from every list: the menu counts leave it out too, so they add up to what the tabs list (Baird 2026-12-23)
     function hiddenDone(p) { return A.hideDoneOn() && A.cardDone(p); }
     // the plants every filter and "hide done" leave in view, each once however many cards it has
     function plantsInView() {
@@ -163,26 +163,6 @@
       });
       return Object.keys(ids).length;
     }
-    // how far the review is (Baird 2026-12-30): the decisions the other filters leave in view, counted by the same rule as the decision menu, so what is
-    // left here is always the number beside "undecided" there. Minor changes are held by default and optional, so they are counted apart
-    function progress() {
-      var fs = FS(), q = fs.q.trim().toLowerCase(), all = A.itemsInView(fs), r = {total: 0, made: 0, items: 0, minor: 0};
-      plants().forEach(function (p) {
-        p.lines.forEach(function (l) {
-          if (!A.counted(l) || !A.match(l, p, fs, "decision", q)) return;
-          if (A.sevOf(l) === "minor") { if (!l.decided_by) r.minor++; return; }
-          r.total++;
-          if (A.dstate(l) !== "undecided") r.made++;
-        });
-        if (all || A.itemsInView(fs, null, p)) p.items.forEach(function (it) {
-          if (!A.match(it, p, fs, "decision", q)) return;
-          r.total++; r.items++;
-          if (A.dstate(it) !== "undecided") r.made++;
-        });
-      });
-      return r;
-    }
-    function num(n) { return String(n).replace(/\B(?=(\d{3})+$)/g, ","); }
     function plantCounts(values, keyOf, skip) {
       var fs = FS(), q = fs.q.trim().toLowerCase(), seen = {}, out = {};
       values.forEach(function (k) { out[k] = 0; seen[k] = {}; });
@@ -361,15 +341,12 @@
         newBox(NEW_OTHER, "New plants and units to add that are not in development, such as operating or retired ones.", "") + "</div></details>";
       Array.prototype.forEach.call(box.querySelectorAll("input[data-partial]"), function (i) { i.indeterminate = true; });
     }
-    // header: the ticked countries as boxes, alphabetical (a country's hover lists the states shown), then the plant count.
+    // header: the ticked countries as boxes, alphabetical (a country's hover lists the states shown), and no count: the tabs and the filter menus carry the counts (Baird 2026-12-30).
     // A country or state the filter leaves out is not shown at all, and the boxes do nothing on a click: the filter dropdowns are the one place to tick and untick (Baird 2026-10-26)
     function renderScope() {
       var el = $("scope");
       if (!el || !D()) return;
       var fs = FS(), inView = countriesInView();
-      // the plant count is the plants every filter leaves in view, each plant once however many cards it has (Baird 2026-12-09: it used to count
-      // cards in the ticked countries and ignore the other filters, so it disagreed with the country menu); it adds up to the country menu's ticked counts
-      var n = plantsInView(), r = progress();
       function box(name, tip, shown) { return '<span class="cbox"' + tipAttrs(tip) + ">" + esc(shown || name) + "</span>"; }
       function sorted(xs) { return xs.slice().sort(function (a, b) { return a.localeCompare(b); }); }
       // the states are not boxes of their own (Baird 2026-12-02): a country's box lists the states shown when hovered
@@ -378,11 +355,7 @@
         var mine = sorted(states.filter(function (st) { return realStates(k).indexOf(st) >= 0; }));
         return (mine.length ? "States shown: " + mine.join(", ") + "." : "This page is showing plants in " + k + ".") + "\nChange this with the filters.";
       }
-      el.innerHTML = sorted(inView).map(function (k) { return box(k, countryTip(k)); }).join("") +
-        '<span class="nplants"' + tipAttrs("Plants that match your filters" + (A.hideDoneOn() ? " and are not done" : "") + ".\nA plant can be on two tabs, so the tab counts can add up to more.") + ">" + plural(n, "plant") + ",</span>" +
-        '<span class="nplants nchanges"' + tipAttrs("Decisions made so far, out of all that match your other filters: " + plural(r.total - r.items, "change") + " and " + num(r.items) + " questions or watch list entries" + ".") + ">" +
-          num(r.made) + " of " + num(r.total) + " " + (r.total === 1 ? "decision" : "decisions") + " made" + (r.minor ? "," : "") + "</span>" +
-        (r.minor ? '<span class="nplants nminor"' + tipAttrs("The value stays the same and only a source link is added.\nThese are optional and are held until you decide them. Press + on a card to see them.") + ">" + num(r.minor) + " minor " + (r.minor === 1 ? "change" : "changes") + " left</span>" : "");
+      el.innerHTML = sorted(inView).map(function (k) { return box(k, countryTip(k)); }).join("");
       el.onclick = null;
     }
 
@@ -1546,7 +1519,7 @@
         "Nothing here is in the GEM database yet, and nothing on this page can write to it. Your job is to say yes or no to each edit.</p>" +
         "<h4>what you see</h4>" +
         "<ul>" +
-        "<li><b>Top line:</b> how many decisions are made out of all that match your filters, then how many minor changes nobody has decided. Minor changes are optional.</li>" +
+        "<li><b>Top line:</b> the countries on this page. The counts are on the tabs and in the filter menus. How many changes are left to decide is beside <b>undecided</b> in the decision menu.</li>" +
         "<li><b>Left list:</b> every plant in this scope, on three tabs. <b>Suggestions</b> holds the batch's changes to plants GEM tracks, in two sections. <b>Plants</b>: one card per tracked plant the batch proposes changes for, with its questions and owners to create. " +
         "<b>Watch list</b>: one card per tracked plant with something to keep an eye on. " +
         "<b>To check</b> holds the plants the batch proposed nothing for. Each shows one line, <b>no suggested changes</b>: look the plant over, set its Last Updated and Research status in the database, then mark it <b>checked</b> (or <b>hold for later</b>). A plant with suggestions stays on the suggestions tab, but its units in development that were not updated this cycle (Last Updated blank or before the cycle start) and have nothing suggested get a second card here, <b>units to check</b>, with those units highlighted. That is how the page can say every plant was looked at. A plant whose every unit already shows a Last Updated from this cycle loads grayed out as already checked in the database, so hide done drops it. <b>New</b> holds everything the batch proposes adding: one card per plant GEM does not track yet, and one \"new units at\" card per tracked plant with new unit rows, leads, or questions on whether something is new to the tracker (a possible duplicate, whether a unit exists, whether it passes the size threshold). It splits them into two sub-tabs: <b>new plants and units</b>, the major decisions, where the batch wrote the row for a new plant or new units; and <b>leads and questions</b>, the cards with only leads, watch items or questions and no row yet. " +
@@ -1952,7 +1925,7 @@
       // the 2026-12-14 rule that an open question kept it listed). A card of items only (leads, questions, watch) keeps the core rule: done once each has its call.
       // So does a card on the new tab (Baird 2026-12-28): its open questions and owners to create count as undecided, so it stays listed until they are answered
       cardDone: function (p) { return cardKind(p) !== "addition" && p.lines.some(function (l) { return A.counted(l); }) ? !p.lines.some(A.isOpen) : null; },
-      cardsInView: plantsInView,      // the progress line counts plants once, like the header
+      cardsInView: plantsInView,      // the progress line counts plants once, like the country menu
       // a header before the first card of each section, with how many of its cards the pane shows
       queueSection: function (p, prev, shown) {
         var k = sectionOf(p);
@@ -2216,10 +2189,6 @@
         $("qtabs").addEventListener("click", onQtabClick);
         if ($("qsubs")) $("qsubs").addEventListener("click", onQsubClick);
         BATCH.wire();
-        // a tab opened or folded on the card changes which changes are in view: the header count follows (after the click or key has done its work)
-        var later = function () { setTimeout(renderScope, 0); };
-        document.addEventListener("click", later);       // the + asks first in a dialog, so the click that opens the tabs is not on the card
-        document.addEventListener("keydown", later);
       },
       afterReload: function () { renderScope(); }
     };

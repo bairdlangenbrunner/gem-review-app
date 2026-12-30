@@ -944,13 +944,12 @@ test("a change in visible text shows both values, with no change tag and no char
   });
 });
 
-test("the header and the country menu count plants the same way: each plant once, under the same filters", function () {
+test("the country menu counts each plant once, however many cards it has", function () {
   var P = page(dataset());
   return P.booted.then(function () {
     var A = P.app.api;
-    A.FS.status = []; A.changed();                 // every status on; redraws the header and the menus
+    A.FS.status = []; A.changed();                 // every status on; redraws the menus
     // four cards (Brandywine, new units at Brandywine, Brandywine watch, Severn barge station) are two plants
-    assert.match(P.$("scope").innerHTML, /<span class="nplants"[^>]*>2 plants,<\/span>/);
     var m = P.$("f-country").innerHTML.match(/> United States \((\d+)\)/);
     assert.equal(m && m[1], "2");
   });

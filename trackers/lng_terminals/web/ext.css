@@ -53,8 +53,6 @@
 /* copy for Chrome on the card head, and the batch button above the list */
 .bulkbtns button.chrome { color: var(--muted); border-color: transparent; background: none; font-size: 13px; padding: 2px 8px; }
 .bulkbtns button.chrome:hover { color: var(--accent); border-color: var(--line); }
-.scope .nplants { margin-left: 4px; }
-.scope .nplants.nchanges { margin-left: -2px; }   /* one word space after "terminals," */
 .flatcard { margin-top: 8px; }
 .flatcard .items { margin-top: 12px; }
 /* the dialog of the batch: the size buttons and the list of changes to read before copying */

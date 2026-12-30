@@ -506,11 +506,11 @@ test("a plant-wide line of several columns shows each sibling's own value, not [
 });
 
 // ---- counts agree with what is listed (Baird 2026-12-23) ----
-function nplants(P) { return +(P.$("scope").innerHTML.match(/>(\d+) plants?,<\/span>/) || [])[1]; }
+function nplants(P) { return +(P.$("f-country").innerHTML.match(/> United States \((\d+)\)/) || [])[1]; }
 function tabN(P, name) { return +(P.$("qtabs").innerHTML.match(new RegExp(name + ' <span class="n">(\\d+)')) || [])[1]; }
 function rows(P) { return (P.$("pipes").innerHTML.match(/<li data-i=/g) || []).length; }
 
-test("hide done: the header, the state menu and the tab all leave out a finished plant; a decision filter for decided changes makes the switch wait", function () {
+test("hide done: the country menu, the state menu and the tab all leave out a finished plant; a decision filter for decided changes makes the switch wait", function () {
   var d = many(3);
   d.plants[1].lines[0].decision = null; d.plants[1].lines[0].reviewed = false;       // Plants 1 and 3 are done, Plant 2 is open
   var P = page(d);
@@ -606,24 +606,15 @@ test("undo most recent copy forgets the run and takes back the accepts that copy
   });
 });
 
-test("the header says how many decisions are made, by the rule the decision menu uses, and counts minor changes apart", function () {
+test("the header names the countries and carries no count; what is left to decide is in the decision menu", function () {
   var d = many(2);
   d.plants[1].lines[0].decision = null; d.plants[1].lines[0].reviewed = false;
-  d.plants[1].lines.push(line("L1002", "L1002:fuel", {column: "Fuel", columns: ["Fuel"], ref_col: "Fuel Data Source", gem_unit_id: "U2", unit_name: "1", severity: "minor", decision: null, reviewed: false}));
   var P = page(d);
   return P.booted.then(function () {
     var A = P.app.api;
-    function shown() { return P.$("scope").innerHTML.replace(/<[^>]*>/g, " ").replace(/\s+/g, " "); }
     A.FS.status = []; A.FS.decision = ""; A.S.hideDone = false; A.changed();
-    assert.match(shown(), /2 plants, 1 of 2 decisions made, 1 minor change left/);
-    A.S.hideDone = true; A.changed();
-    assert.match(shown(), /1 plant, 1 of 2 decisions made/, "hide done and the decision filter change what is listed, not how far the review is");
-    A.FS.decision = "undecided"; A.changed();
-    assert.match(shown(), /1 of 2 decisions made/);
+    assert.equal(P.$("scope").innerHTML.replace(/<[^>]*>/g, " ").trim(), "United States");
     assert.equal(A.facetCounts("decision", ["undecided"]).undecided, 1);
-    A.FS.decision = ""; A.FS.q = "Plant 1"; A.changed();
-    assert.match(shown(), /1 of 1 decision made/);
-    assert.doesNotMatch(shown(), /minor/);
   });
 });
 

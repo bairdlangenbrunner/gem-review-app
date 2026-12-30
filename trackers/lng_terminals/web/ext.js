@@ -602,14 +602,6 @@
         return p.pid !== "general" && (!test || test(p)) && !(A.hideDoneOn() && A.cardDone(p)) && p.lines.concat(p.items).some(function (o) { return A.match(o, p, A.FS, skip, q); });
       }).length;
     }
-    function changesInView() {
-      var q = (A.FS.q || "").trim().toLowerCase(), hd = A.hideDoneOn(), n = 0;
-      A.cards().forEach(function (p) {
-        if (hd && A.cardDone(p)) return;
-        p.lines.forEach(function (l) { if (l.kind !== "checked" && A.match(l, p, A.FS, null, q) && !(hd && !A.isOpen(l) && !A.S.stay[l.key])) n++; });
-      });
-      return n;
-    }
     function renderCountries() {
       var box = $("f-country"), cs = countries();
       if (!box) return;
@@ -694,13 +686,11 @@
       });
       return "status: " + parts.join(", ");
     }
-    // the header: the countries in view as boxes, then how many terminals the filters leave
+    // the header: the countries in view as boxes, and no count: the tabs and the filter menus carry the counts (Baird 2026-12-30)
     function renderScope() {
       var el = $("scope"), sel = countryPick();
       if (!el || !A.D) return;
-      el.innerHTML = countries().filter(function (c) { return !sel.length || sel.indexOf(c) >= 0; }).map(function (c) { return '<span class="cbox"' + tipAttrs("This page is showing terminals in " + c + ".\nChange this with the filters.") + ">" + esc(c) + "</span>"; }).join("") +
-        '<span class="nplants"' + tipAttrs("Terminals that match your filters, on all tabs.") + ">" + plural(countCards(null), "terminal") + ",</span>" +
-        '<span class="nplants nchanges"' + tipAttrs("Changes on those terminals that match your filters, major and minor.") + ">" + plural(changesInView(), "change") + " in view</span>";
+      el.innerHTML = countries().filter(function (c) { return !sel.length || sel.indexOf(c) >= 0; }).map(function (c) { return '<span class="cbox"' + tipAttrs("This page is showing terminals in " + c + ".\nChange this with the filters.") + ">" + esc(c) + "</span>"; }).join("");
     }
 
     // ---- the queue tabs: suggestions | new. Under suggestions: changes | to check. Under new: new terminals | watch list. All show, even when one is empty (Baird 2026-12-28) ----

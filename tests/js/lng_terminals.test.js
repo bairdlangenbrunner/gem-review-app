@@ -108,7 +108,6 @@ test("a terminal to check shows its units and offers checked, and nothing to cop
     assert.match(h, /<tr class="other"><td>Phase 2/);
     assert.match(h, />checked</); assert.match(h, /hold for later/); assert.match(h, /quiet question/);
     assert.doesNotMatch(h, />reject<|copy for Chrome/);
-    assert.match(P.$("scope").innerHTML, /2 changes in view/);
     assert.match(P.$("pipes").innerHTML, /to check/);
   });
 });
@@ -159,7 +158,7 @@ test("the country menu is a list of checkboxes with counts, and a ticked country
     A.FS.country = ["Lemuria"]; A.changed();
     assert.equal(names().join("|"), "Harbor FSRU|Quiet LNG Terminal");
     assert.match(P.$("f-country").innerHTML, /value="Atlantis"> Atlantis \(3\)/);
-    assert.match(P.$("scope").innerHTML, /Lemuria.*2 terminals,.*1 change in view/);
+    assert.equal(P.$("scope").innerHTML.replace(/<[^>]*>/g, " ").trim(), "Lemuria");
     A.FS.country = ["(none)"]; A.changed();
     assert.equal(names().join("|"), "");
   });

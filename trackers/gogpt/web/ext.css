@@ -49,8 +49,6 @@ table.pair td { white-space: pre-wrap; }
 .flatcard .items { margin-top: 12px; }
 /* the header line: what the page covers, as plain text so it does not read as a button */
 .scope .where { color: var(--ink); }
-.scope .nplants { margin-left: 4px; }
-.scope .nplants.nchanges { margin-left: -2px; }   /* with the 6px flex gap this leaves one 4px word space after "plants," */
 /* the location block: two satellite patches with a crosshair, a caption and the imagery credit */
 .loc { margin-top: 10px; }
 .loc .panes { display: flex; gap: 12px; }
@@ -140,7 +138,6 @@ table.pair.units tr.due td { font-weight: 600; background: color-mix(in srgb, va
 /* thermal units in notes (T.thermalUnits): heat input, never electrical capacity */
 .mwth { color: #d00000; font-weight: 700; cursor: help; }
 /* ---- fewer marks, buttons in reach (Baird 2026-12-30) ---- */
-.scope .nplants.nminor { margin-left: -2px; }
 /* the gray around the cards is lighter, with a thin shadow: the cards stand out by their edge, not by a dark surround */
 .card { --pane: color-mix(in srgb, #000 9%, var(--panel)); }
 :root[data-theme="dark"] .card, :root[data-theme$="-dark"] .card { --pane: color-mix(in srgb, #000 42%, var(--panel)); }
