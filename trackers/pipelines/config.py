@@ -127,8 +127,16 @@ def proposed_on(line, col):
     return "" if v is None else str(v).strip()
 
 
+def asks_identity(concern):
+    """True when the concern asks whether the row is a duplicate, or exists at all. Accepting one value on the row does not answer that (Baird 2026-12-30, P2583: accepting the start year closed the question of which pipeline the row describes)."""
+    kind = str(concern.get("concern_type") or "").lower()
+    return "duplicate" in kind or "existence" in kind or "identity" in kind
+
+
 def resolves(line, concern):
-    """Sorted contested columns of `concern` on which the line is the resolution: the contested value is not empty and equals the line's proposed value there."""
+    """Sorted contested columns of `concern` on which the line is the resolution: the contested value is not empty and equals the line's proposed value there. Empty for a concern about the row's identity, which only its own call closes."""
+    if asks_identity(concern):
+        return []
     cont = concern.get("contested") or {}
     return sorted(c for c in line_cols(line) & set(cont)
                   if str(cont[c]).strip() and str(cont[c]).strip() == proposed_on(line, c))
